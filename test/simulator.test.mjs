@@ -1,7 +1,8 @@
-// Tests for Ticket #15 acceptance criteria (spec: .factory/spec.md).
+// Tests for Ticket #18 acceptance criteria (spec: .factory/spec.md).
 // No browser/GPU available in CI image: AC1 is verified end-to-end over HTTP
-// against a real `python3 -m http.server`; AC2/AC3 are verified as deterministic
-// structural checks of the control/camera wiring in index.html.
+// against a real `python3 -m http.server`; AC2/AC3/AC4 are verified as
+// deterministic structural checks of the ES modules under js/ that replaced
+// the former inline index.html script.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,12 @@ import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const mainJs = readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
+const sceneJs = readFileSync(path.join(ROOT, 'js/scene.js'), 'utf8');
+const heliJs = readFileSync(path.join(ROOT, 'js/helicopter.js'), 'utf8');
+const inputJs = readFileSync(path.join(ROOT, 'js/input.js'), 'utf8');
 const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+const MODULES = ['main.js', 'scene.js', 'helicopter.js', 'input.js'];
 
 describe('AC1: python3 -m http.server at repo root serves the app', () => {
   let proc;
@@ -40,13 +46,23 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
 
   after(() => proc && proc.kill());
 
-  test('GET / -> 200 with focusable canvas and vendored three script', async () => {
+  test('GET / -> 200 with focusable canvas, vendored three, and module entry', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(res.status, 200);
     const body = await res.text();
     assert.match(body, /<canvas id="scene"[^>]*tabindex="0"/);
     assert.match(body, /<script src="vendor\/three\.min\.js"><\/script>/);
+    assert.match(body, /<script type="module" src="js\/main\.js"><\/script>/);
+    assert.doesNotMatch(body, /<script(?![^>]*\bsrc=)/, 'no inline scripts; logic must live in js/*.js');
+    assert.doesNotMatch(body, /new THREE\./, 'no inline game logic in index.html');
     assert.doesNotMatch(body, /https?:\/\/cdn|unpkg|jsdelivr/, 'must not depend on a remote CDN');
+  });
+
+  test('every js module is served with 200', async () => {
+    for (const file of MODULES) {
+      const res = await fetch(`http://127.0.0.1:${port}/js/${file}`);
+      assert.equal(res.status, 200, `/js/${file} must be served`);
+    }
   });
 
   test('GET /vendor/three.min.js -> 200, full UMD build of Three.js r160', async () => {
@@ -69,60 +85,60 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
 describe('AC2: WASD + altitude controls', () => {
   test('keydown/keyup track W A S D and Arrow Up/Down, with preventDefault', () => {
     assert.match(
-      html,
+      inputJs,
       /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'/,
       'HANDLED set must cover WASD + ArrowUp/Down'
     );
-    assert.match(html, /addEventListener\('keydown'[\s\S]*?keys\[e\.code\] = true; e\.preventDefault\(\)/);
-    assert.match(html, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
+    assert.match(inputJs, /addEventListener\('keydown'[\s\S]*?keys\[e\.code\] = true; e\.preventDefault\(\)/);
+    assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
   test('movement axes match the chase-camera geometry (regression for aa48fbe fix)', () => {
     // Camera trails at z-12 looking toward +z: screen-forward=+z, screen-right=-x.
-    assert.match(html, /camDesired\.set\(heli\.position\.x, heli\.position\.y \+ 5, heli\.position\.z - 12\)/);
-    assert.match(html, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
-    assert.match(html, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
+    assert.match(mainJs, /camDesired\.set\(heli\.position\.x, heli\.position\.y \+ 5, heli\.position\.z - 12\)/);
+    assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
+    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
   });
 
   test('ArrowUp/Down change altitude, clamped above the ground', () => {
-    assert.match(html, /if \(keys\.ArrowUp\) target\.y \+= /);
-    assert.match(html, /if \(keys\.ArrowDown\) target\.y -= /);
-    const m = html.match(/MIN_ALT = ([\d.]+), MAX_ALT = (\d+)/);
+    assert.match(mainJs, /if \(keys\.ArrowUp\) target\.y \+= /);
+    assert.match(mainJs, /if \(keys\.ArrowDown\) target\.y -= /);
+    const m = mainJs.match(/MIN_ALT = ([\d.]+), MAX_ALT = (\d+)/);
     assert.ok(m, 'MIN_ALT/MAX_ALT constants must exist');
     const [minAlt, maxAlt] = [Number(m[1]), Number(m[2])];
     assert.ok(minAlt >= 1, `MIN_ALT ${minAlt} must keep the object above the ground plane`);
     assert.ok(maxAlt > minAlt);
-    assert.match(html, /target\.y = Math\.max\(MIN_ALT, Math\.min\(MAX_ALT, target\.y\)\)/);
+    assert.match(mainJs, /target\.y = Math\.max\(MIN_ALT, Math\.min\(MAX_ALT, target\.y\)\)/);
   });
 
   test('motion while keys held is smooth: dt clamp + lerp + rAF loop, no hard sleeps', () => {
-    assert.match(html, /Math\.min\(clock\.getDelta\(\), 0\.05\)/, 'dt clamp prevents post-tab-switch jumps');
-    assert.match(html, /heli\.position\.lerp\(target, smooth\)/);
-    assert.match(html, /requestAnimationFrame\(frame\)/);
-    assert.doesNotMatch(html, /setTimeout\([^)]*(move|target|heli)/, 'movement must not be timer-driven');
+    assert.match(mainJs, /Math\.min\(clock\.getDelta\(\), 0\.05\)/, 'dt clamp prevents post-tab-switch jumps');
+    assert.match(mainJs, /heli\.position\.lerp\(target, smooth\)/);
+    assert.match(mainJs, /requestAnimationFrame\(frame\)/);
+    assert.doesNotMatch(mainJs, /setTimeout\([^)]*(move|target|heli)/, 'movement must not be timer-driven');
   });
 
   test('canvas captures keys: tabindex, focus on load, refocus on click', () => {
     assert.match(html, /<canvas id="scene" tabindex="0"/);
-    assert.match(html, /canvas\.focus\(\)/);
-    assert.match(html, /pointerdown[\s\S]{0,80}canvas\.focus\(\)/);
+    assert.match(inputJs, /canvas\.focus\(\)/);
+    assert.match(inputJs, /pointerdown[\s\S]{0,80}canvas\.focus\(\)/);
   });
 });
 
 describe('AC3: full-world traversal and camera never below ground', () => {
-  const groundSize = Number(html.match(/GROUND_SIZE = (\d+)/)[1]);
-  const boundMargin = Number(html.match(/BOUND = GROUND_SIZE \/ 2 - (\d+)/)[1]);
+  const groundSize = Number(sceneJs.match(/GROUND_SIZE = (\d+)/)[1]);
+  const boundMargin = Number(sceneJs.match(/BOUND = GROUND_SIZE \/ 2 - (\d+)/)[1]);
   const bound = groundSize / 2 - boundMargin;
 
   test('world is traversable: target clamped to bounds derived from ground size', () => {
     assert.ok(bound > 0);
-    assert.match(html, /target\.x = Math\.max\(-BOUND, Math\.min\(BOUND, target\.x\)\)/);
-    assert.match(html, /target\.z = Math\.max\(-BOUND, Math\.min\(BOUND, target\.z\)\)/);
+    assert.match(mainJs, /target\.x = Math\.max\(-BOUND, Math\.min\(BOUND, target\.x\)\)/);
+    assert.match(mainJs, /target\.z = Math\.max\(-BOUND, Math\.min\(BOUND, target\.z\)\)/);
   });
 
   test('5-10 scattered primitives, all inside the bounds and above the ground', () => {
     const items = [
-      ...html.matchAll(
+      ...sceneJs.matchAll(
         /\{ geo: new THREE\.\w+Geometry\([^)]*\), pos: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\] \}/g
       ),
     ];
@@ -135,9 +151,27 @@ describe('AC3: full-world traversal and camera never below ground', () => {
   });
 
   test('helicopter starts above ground; camera and look target clamped above ground', () => {
-    const startY = Number(html.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
+    const startY = Number(heliJs.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
     assert.ok(startY > 0, 'heli must start airborne');
-    assert.match(html, /camera\.position\.y = Math\.max\(0\.5, camera\.position\.y\)/);
-    assert.match(html, /lookTarget\.y = Math\.max\(0\.5, lookTarget\.y\)/);
+    assert.match(mainJs, /camera\.position\.y = Math\.max\(0\.5, camera\.position\.y\)/);
+    assert.match(mainJs, /lookTarget\.y = Math\.max\(0\.5, lookTarget\.y\)/);
+  });
+});
+
+describe('AC4: new elements plug into the registry without editing existing code', () => {
+  test('scene.js exports an ELEMENTS registry of bare factory references', () => {
+    const m = sceneJs.match(/export const ELEMENTS = \[([^\]]*)\]/);
+    assert.ok(m, 'ELEMENTS registry must exist');
+    const entries = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+    assert.ok(entries.length >= 1, 'ELEMENTS must contain at least one factory');
+    for (const entry of entries) {
+      assert.match(entry, /^[A-Za-z_$][\w$]*$/, `ELEMENTS entries must be bare factory references, got "${entry}"`);
+    }
+  });
+
+  test('element factories are self-contained (scene) => void functions driven by the registry', () => {
+    assert.match(sceneJs, /export function addScatteredPrimitives\(scene\) \{/);
+    assert.match(mainJs, /ELEMENTS\.forEach\(\(add\) => add\(scene\)\)/);
+    assert.doesNotMatch(sceneJs, /createScene[\s\S]*addScatteredPrimitives\(/, 'createScene must not hard-wire elements');
   });
 });
