@@ -18,9 +18,9 @@ Or, without Docker:
 python3 -m http.server
 ```
 
-Then open <http://localhost:8000/>.
+Compose starts both services: the static app at <http://localhost:8000/> and the image-analysis API (stub) at <http://localhost:8001/health>.
 
-The image-analysis API (stub) runs separately: `python3 api/server.py` → <http://localhost:8001/health>.
+Without Docker, the API runs separately: `python3 api/server.py` → <http://localhost:8001/health>.
 
 ## Controls
 

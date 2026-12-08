@@ -6,14 +6,18 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-describe('Ticket #26: docker compose serves the static app', () => {
-  test('AC1: compose.yaml defines exactly one service with build and 8000:80 mapping', () => {
+describe('Ticket #27: docker compose serves the web app and the API', () => {
+  test('AC1: compose.yaml defines web (8000:80) and api (8001:8001) services', () => {
     const compose = readFileSync(path.join(ROOT, 'compose.yaml'), 'utf8');
     assert.match(compose, /^services:/m);
-    assert.equal((compose.match(/^  \S+:/gm) || []).length, 1);
+    assert.equal((compose.match(/^  \S+:/gm) || []).length, 2);
     assert.match(compose, /^  web:/m);
     assert.match(compose, /^    build: \.$/m);
     assert.match(compose, /^      - "8000:80"$/m);
+    assert.match(compose, /^  api:/m);
+    assert.match(compose, /^    image: python:alpine$/m);
+    assert.match(compose, /^    command: python3 \/api\/server\.py --port 8001$/m);
+    assert.match(compose, /^      - "8001:8001"$/m);
   });
 
   test('AC2: Dockerfile uses nginx and copies all app assets', () => {
