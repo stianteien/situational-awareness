@@ -124,6 +124,11 @@ describe('AC2: heading-relative movement, turn, strafe + altitude controls', () 
     assert.match(mainJs, /target\.y = Math\.max\(MIN_ALT, Math\.min\(MAX_ALT, target\.y\)\)/);
   });
 
+  test('BOUND clamps keep the helicopter inside the field (#29: unchanged)', () => {
+    assert.match(mainJs, /target\.x = Math\.max\(-BOUND, Math\.min\(BOUND, target\.x\)\)/);
+    assert.match(mainJs, /target\.z = Math\.max\(-BOUND, Math\.min\(BOUND, target\.z\)\)/);
+  });
+
   test('motion while keys held is smooth: dt clamp + lerp + rAF loop, no hard sleeps', () => {
     assert.match(mainJs, /Math\.min\(clock\.getDelta\(\), 0\.05\)/, 'dt clamp prevents post-tab-switch jumps');
     assert.match(mainJs, /heli\.position\.lerp\(target, smooth\)/);
