@@ -79,25 +79,38 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
     assert.match(readme, /python3 -m http\.server/);
     assert.match(readme, /W\s*\/\s*S/);
     assert.match(readme, /Arrow Up/);
+    assert.match(readme, /Arrow Left \/ Arrow Right/);
   });
 });
 
-describe('AC2: WASD + altitude controls', () => {
-  test('keydown/keyup track W A S D and Arrow Up/Down, with preventDefault', () => {
+describe('AC2: WASD + altitude + pan controls', () => {
+  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right pan), with preventDefault', () => {
     assert.match(
       inputJs,
-      /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'/,
-      'HANDLED set must cover WASD + ArrowUp/Down'
+      /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'[^\]]*'ArrowLeft'[^\]]*'ArrowRight'/,
+      'HANDLED set must cover WASD + ArrowUp/Down + ArrowLeft/Right'
     );
     assert.match(inputJs, /addEventListener\('keydown'[\s\S]*?keys\[e\.code\] = true; e\.preventDefault\(\)/);
     assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
-  test('movement axes match the chase-camera geometry (regression for aa48fbe fix)', () => {
-    // Camera trails at z-12 looking toward +z: screen-forward=+z, screen-right=-x.
-    assert.match(mainJs, /camDesired\.set\(heli\.position\.x, heli\.position\.y \+ 5, heli\.position\.z - 12\)/);
+  test('movement axes + pan orbit the chase camera around the heli (regression for aa48fbe fix)', () => {
+    // Camera orbits the heli around Y at radius 12, +5 height; panAngle=0
+    // reproduces the original trail spot (x, y+5, z-12) looking toward +z.
+    assert.match(
+      mainJs,
+      /camDesired\.set\(\s*heli\.position\.x \+ Math\.sin\(panAngle\) \* 12,\s*heli\.position\.y \+ 5,\s*heli\.position\.z - Math\.cos\(panAngle\) \* 12\s*\)/,
+      'camera must orbit the heli around Y at radius 12 and +5 height'
+    );
     assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
     assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
+  });
+
+  test('ArrowLeft/Right pan the camera at a constant rate; angle persists after release', () => {
+    // Sign convention: ArrowLeft orbits left relative to the current view.
+    assert.match(mainJs, /if \(keys\.ArrowLeft\) panAngle \+= PAN_SPEED \* dt/);
+    assert.match(mainJs, /if \(keys\.ArrowRight\) panAngle -= PAN_SPEED \* dt/);
+    assert.doesNotMatch(mainJs, /^\s*panAngle = 0\b/m, 'pan angle must not reset (no snap-back)');
   });
 
   test('ArrowUp/Down change altitude, clamped above the ground', () => {
