@@ -23,13 +23,13 @@ const peopleJs = readFileSync(path.join(ROOT, 'js', 'people.js'), 'utf8');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('AC: drop-in soldier asset is vendored, not built in-house', () => {
-  test('Soldier.glb is a valid glTF binary with the Vanguard meshes + Idle clip', () => {
+  test('Soldier.glb is a valid glTF binary carrying the Idle clip', () => {
     assert.ok(glb.length > 2 * 1024 * 1024, `Soldier.glb looks truncated (${glb.length} bytes)`);
     assert.equal(glb.subarray(0, 4).toString('latin1'), 'glTF');
     const jsonLen = glb.readUInt32LE(12);
     const json = glb.subarray(20, 20 + jsonLen).toString('utf8');
-    assert.match(json, /vanguard_Mesh/, 'body armor mesh must be present');
-    assert.match(json, /vanguard_visor/, 'helmet/visor mesh must be present');
+    // The app resolves the pose by clip name and never reads mesh names, so
+    // a third-party asset's internal naming is not part of its contract.
     assert.match(json, /"Idle"/, 'idle animation must be present for the baked pose');
   });
 
@@ -152,7 +152,11 @@ describe('AC: soldiers render seated on the terrain (headless Chromium)', () => 
     await cdp.send('Log.enable');
     await cdp.send('Page.navigate', { url: appUrl });
     await waitUntil(`!!window.__people`);
-    const handle = JSON.parse(await evaluate('JSON.stringify(window.__people)'));
+    // Read only the status fields: JSON.stringify(__people) would run
+    // Object3D.toJSON() over every clone and ship the whole scene graph.
+    const handle = JSON.parse(await evaluate(
+      'JSON.stringify({ ready: window.__people.ready, count: window.__people.count, error: window.__people.error || null })'
+    ));
     assert.equal(handle.ready, true, `soldier GLB failed to load: ${handle.error}`);
     await sleep(500); // let the first frames render
   });
@@ -174,38 +178,92 @@ describe('AC: soldiers render seated on the terrain (headless Chromium)', () => 
     }
   });
 
-  test('>= 8 soldier groups, each seated on terrainHeight(x, z), attached to the scene', async () => {
-    // returnByValue + awaitPromise: the IIFE resolves to a plain object.
-    const report = await evaluate(`(async () => {
-      const { terrainHeight, BOUND } = await import('/js/scene.js');
-      const p = window.__people;
+  // Assert on *rendered* geometry, never on g.position: the Object3D transform
+  // is invisible, so a position-only check stays green while every clone skins
+  // against the master's shared Skeleton and draws one figure at the origin
+  // (r160 SkinnedMesh.copy shares source.skeleton by reference). The bbox below
+  // is built from getVertexPosition() + matrixWorld, i.e. what the GPU draws.
+  const SOLDIER_BBOXES = `(async () => {
+    const { terrainHeight, BOUND } = await import('/js/scene.js');
+    const p = window.__people;
+    return p.groups.map((g) => {
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g, true);
+      const [x, y, z] = g.position.toArray();
+      let skinned = 0;
+      g.traverse((o) => { if (o.isSkinnedMesh) skinned++; });
+      const c = box.getCenter(new THREE.Vector3());
       return {
-        count: p.count,
-        groups: p.groups.map((g) => {
-          let skinned = 0;
-          g.traverse((o) => { if (o.isSkinnedMesh) skinned++; });
-          const [x, y, z] = g.position.toArray();
-          return {
-            x, y, z,
-            expected: terrainHeight(x, z),
-            skinned,
-            inBounds: Math.abs(x) <= BOUND && Math.abs(z) <= BOUND,
-            attached: !!(g.parent && g.parent.isScene),
-          };
-        }),
+        x, y, z,
+        expected: terrainHeight(x, z),
+        skinned,
+        empty: box.isEmpty(),
+        footY: box.min.y,
+        height: box.max.y - box.min.y,
+        cx: c.x, cz: c.z,
+        inBounds: Math.abs(x) <= BOUND && Math.abs(z) <= BOUND,
+        attached: !!(g.parent && g.parent.isScene),
       };
-    })()`);
-    assert.ok(report.count >= 8, `expected >= 8 soldiers, got ${report.count}`);
-    assert.equal(report.groups.length, report.count);
-    for (const g of report.groups) {
-      assert.ok(g.attached, `soldier at (${g.x}, ${g.z}) is not in the scene`);
-      assert.ok(g.inBounds, `soldier at (${g.x}, ${g.z}) outside bounds`);
-      assert.ok(g.skinned >= 2, `soldier at (${g.x}, ${g.z}) missing skinned meshes (got ${g.skinned})`);
+    });
+  })()`;
+
+  test('>= 8 distinct rendered figures, each seated on terrainHeight(x, z)', async () => {
+    // returnByValue + awaitPromise: the IIFE resolves to a plain array.
+    const groups = await evaluate(SOLDIER_BBOXES);
+    assert.ok(groups.length >= 8, `expected >= 8 soldiers, got ${groups.length}`);
+    for (const g of groups) {
+      const at = `(${g.x}, ${g.z})`;
+      assert.ok(g.attached, `soldier at ${at} is not in the scene`);
+      assert.ok(g.inBounds, `soldier at ${at} outside bounds`);
+      assert.ok(!g.empty, `soldier at ${at} renders no geometry`);
+      assert.ok(g.skinned >= 2, `soldier at ${at} missing skinned meshes (got ${g.skinned})`);
+      // A standing figure is ~1.73 tall; a collapsed/stacked clone is not.
+      assert.ok(g.height > 1.5, `soldier at ${at} renders ${g.height.toFixed(2)} tall — not a standing figure`);
       assert.ok(
-        Math.abs(g.y - g.expected) < 1e-6,
-        `soldier at (${g.x}, ${g.z}) floats/buried: y=${g.y}, terrainHeight=${g.expected}`
+        Math.abs(g.footY - g.expected) < 0.01,
+        `soldier at ${at} floats/buried: rendered feet y=${g.footY.toFixed(3)}, terrainHeight=${g.expected.toFixed(3)}`
+      );
+      // Rendered centre must sit on the spot, not at the world origin.
+      assert.ok(
+        Math.hypot(g.cx - g.x, g.cz - g.z) < 1,
+        `soldier at ${at} renders away from its spot: centre=(${g.cx.toFixed(2)}, ${g.cz.toFixed(2)})`
       );
     }
+    // No two soldiers may occupy the same place (the shared-skeleton bug made
+    // all 8 bboxes identical).
+    let closest = Infinity;
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        closest = Math.min(closest, Math.hypot(groups[i].cx - groups[j].cx, groups[i].cz - groups[j].cz));
+      }
+    }
+    assert.ok(closest > 5, `two soldiers render on top of each other (${closest.toFixed(2)} apart)`);
+  });
+
+  test('every clone owns its Skeleton objects (no sharing with the master)', async () => {
+    // Root-cause probe for the blocker: Object3D.clone() shares the master's
+    // Skeleton, so N clones must yield N * distinct Skeleton objects. The
+    // master's own skeleton is never referenced by a clone once rebound.
+    const report = await evaluate(`(() => {
+      const p = window.__people;
+      const seen = new Map();
+      let skinnedMeshes = 0;
+      for (const g of p.groups) {
+        g.traverse((o) => {
+          if (!o.isSkinnedMesh) return;
+          skinnedMeshes++;
+          seen.set(o.skeleton.uuid, (seen.get(o.skeleton.uuid) || 0) + 1);
+        });
+      }
+      const shared = [...seen.values()].filter((n) => n > 1);
+      return { skinnedMeshes, distinctSkeletons: seen.size, shared };
+    })()`);
+    assert.ok(report.skinnedMeshes >= 16, `expected >= 16 skinned meshes, got ${report.skinnedMeshes}`);
+    assert.equal(
+      report.distinctSkeletons,
+      report.skinnedMeshes,
+      `${report.shared.length} Skeleton object(s) are shared between clones`
+    );
   });
 
   test('fly-through: a soldier enters the camera frustum; evidence saved', async () => {
@@ -213,23 +271,24 @@ describe('AC: soldiers render seated on the terrain (headless Chromium)', () => 
     assert.ok(idle.length > 10000, `idle screenshot suspiciously small (${idle.length} bytes)`);
     await send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
     await sleep(2000); // fly ~28 units toward the soldier on the x=0 corridor
-    // Geometric visibility: project every soldier through the live camera
-    // (the x=0 corridor is flat, so nothing occludes the path ahead).
+    // Geometric visibility: project each soldier's *rendered* bbox centre
+    // through the live camera (the x=0 corridor is flat, so nothing occludes
+    // the path ahead). Using the geometry centre rather than g.position means
+    // a clone stacked at the origin cannot pass as "in view".
     const view = await evaluate(`(async () => {
-      const p = window.__people;
+      const pts = await (${SOLDIER_BBOXES});
       const cam = window.__heli.camera;
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
       let inView = 0;
-      for (const g of p.groups) {
-        const v = g.position.clone();
-        v.y += 1; // torso/head height
+      for (const g of pts) {
+        const v = new THREE.Vector3(g.cx, g.footY + g.height / 2, g.cz);
         const ahead = v.clone().sub(cam.position).dot(fwd) > 0;
         const ndc = v.project(cam);
         if (ahead && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && ndc.z >= -1 && ndc.z <= 1) inView++;
       }
-      return { inView, count: p.count };
+      return { inView, count: pts.length };
     })()`);
-    assert.ok(view.inView >= 1, `no soldier projected into the camera frustum while flying (of ${view.count})`);
+    assert.ok(view.inView >= 1, `no soldier rendered inside the camera frustum while flying (of ${view.count})`);
     const flight = await screenshot('people-02-flight.png');
     assert.notDeepStrictEqual(flight, idle, 'flight frame must differ from idle');
     await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
