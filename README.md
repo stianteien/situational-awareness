@@ -19,5 +19,6 @@ Then open <http://localhost:8000/>.
 | W / S | Move forward / backward |
 | A / D | Move left / right |
 | Arrow Up / Arrow Down | Raise / lower altitude |
+| Arrow Left / Arrow Right | Pan camera left / right |
 
 Click the scene first if keyboard input is not captured. The camera follows the helicopter and never dips below the ground.
