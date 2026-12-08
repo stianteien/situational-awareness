@@ -3,10 +3,10 @@ export const BOUND = GROUND_SIZE / 2 - 5;
 
 // Deterministic multi-octave heightfield, scaled by a regional mask so the
 // world has flat plains (mask ~0) and hilly regions (mask ~1) with relief
-// big enough to hide behind. Peak ~6, capped at 12. The mask is a product of
+// big enough to hide behind. Peak ~15, capped at 30. The mask is a product of
 // two sign-changing sines, so hills occupy the x/z diagonal quadrants and
 // the other quadrants stay flat — it varies in both axes, not just amplitude.
-const TERRAIN_MAX_HEIGHT = 12;
+const TERRAIN_MAX_HEIGHT = 30;
 
 export function terrainHeight(x, z) {
   const mask = Math.max(0, Math.sin(x * 0.02) * Math.sin(z * 0.02));
@@ -54,7 +54,7 @@ export function createScene(canvas) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87ceeb);
-  scene.fog = new THREE.Fog(0x87ceeb, 60, 190);
+  scene.fog = new THREE.Fog(0x87ceeb, 150, 400);
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
   camera.position.set(0, 10, -12);

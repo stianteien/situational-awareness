@@ -22,8 +22,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('AC: tilt is input-driven, capped, and reduced-motion aware', () => {
   test('body bank/pitch lerps toward the travel direction, capped at TILT rad', () => {
-    assert.match(mainJs, /const TILT = 0\.35/, 'tilt must stay ~0.35 rad max');
-    assert.match(mainJs, /const dir = move\.clone\(\)\.normalize\(\)/, 'tilt targets derive from the movement vector');
+    assert.match(mainJs, /const TILT = 0\.15/, 'tilt must stay ~0.15 rad max');
+    assert.match(mainJs, /const dir = move\.clone\(\)\.normalize\(\)\.applyAxisAngle/, 'tilt targets derive from the movement vector');
     assert.match(mainJs, /body\.rotation\.x \+= \(tiltX - body\.rotation\.x\) \* smooth/);
     assert.match(mainJs, /body\.rotation\.z \+= \(tiltZ - body\.rotation\.z\) \* smooth/);
   });
@@ -162,7 +162,7 @@ describe('AC: battle-test in headless Chromium', () => {
     await sleep(1200);
     const state = await pageState();
     assert.ok(state.z > start.z + 2, `W must move forward (+z) at rest yaw (z=${state.z})`);
-    assert.ok(state.rotX > 0.05, `W must dip the nose (rotation.x=${state.rotX})`);
+    assert.ok(state.rotX > 0.03, `W must dip the nose (rotation.x=${state.rotX})`);
     assert.ok(state.y > 8, `ArrowUp must climb (y=${state.y})`);
     // First-person controls must not be inverted: the camera's forward
     // direction must align with the direction the heli actually moved.
@@ -177,7 +177,7 @@ describe('AC: battle-test in headless Chromium', () => {
     await keyUp('KeyW', 'w', 87);
     await sleep(3000); // still holding ArrowUp
     const state = await pageState();
-    assert.ok(state.y >= 25 && state.y <= 30, `must climb to a clamped MAX_ALT=30 (y=${state.y})`);
+    assert.ok(state.y >= 45 && state.y <= 50, `must climb to a clamped MAX_ALT=50 (y=${state.y})`);
     assert.ok(Math.abs(state.rotX) < 0.02, `body must return level when idle (rotation.x=${state.rotX})`);
     await screenshot('03-high.png');
     await keyUp('ArrowUp', 'ArrowUp', 38);
@@ -185,7 +185,7 @@ describe('AC: battle-test in headless Chromium', () => {
 
   test('holding ArrowDown descends to a clamped MIN_ALT=1.5', async () => {
     await keyDown('ArrowDown', 'ArrowDown', 40);
-    await sleep(4500);
+    await sleep(7500);
     const state = await pageState();
     assert.ok(state.y >= 1.5 && state.y <= 2, `must settle at MIN_ALT=1.5 (y=${state.y})`);
     await keyUp('ArrowDown', 'ArrowDown', 40);

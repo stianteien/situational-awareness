@@ -1,4 +1,4 @@
-import { createScene, ELEMENTS, BOUND } from './scene.js';
+import { createScene, ELEMENTS, BOUND, terrainHeight } from './scene.js';
 import { createHelicopter } from './helicopter.js';
 import { createInput } from './input.js';
 import { createCamera } from './camera.js';
@@ -17,9 +17,9 @@ const target = heli.position.clone();
 const keys = createInput(canvas);
 createCamera(canvas, () => heli.position);
 
-const MIN_ALT = 1.5, MAX_ALT = 30;
+const MIN_ALT = 1.5, MAX_ALT = 50;
 const SPEED = 14, ALT_SPEED = 8;
-const TILT = 0.35;
+const TILT = 0.15;
 const YAW_SPEED = 1.8;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -55,26 +55,29 @@ function frame() {
   if (keys.ArrowUp) target.y += ALT_SPEED * dt;
   if (keys.ArrowDown) target.y -= ALT_SPEED * dt;
   target.y = Math.max(MIN_ALT, Math.min(MAX_ALT, target.y));
+  // Never fly into the hills: keep a MIN_ALT clearance above the terrain.
+  target.y = Math.max(target.y, terrainHeight(target.x, target.z) + MIN_ALT);
 
   const smooth = reducedMotion ? 1 : 1 - Math.pow(0.0001, dt);
 
   // Bank/pitch toward travel; idle targets are 0, so the body returns level.
   // The cockpit faces travel (+z, see the yaw fix below): W dips the nose via
   // positive x rotation; +x travel (ArrowLeft) banks via negative z rotation.
-  const dir = move.clone().normalize();
+  // The body is a child of heli (already yawed), so tilt in the heading frame.
+  const dir = move.clone().normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw);
   const tiltX = reducedMotion ? 0 : dir.z * TILT;
   const tiltZ = reducedMotion ? 0 : -dir.x * TILT;
   body.rotation.x += (tiltX - body.rotation.x) * smooth;
   body.rotation.z += (tiltZ - body.rotation.z) * smooth;
 
   heli.position.lerp(target, smooth);
-  const bob = reducedMotion ? 0 : Math.sin(t * 2) * 0.15;
+  const bob = reducedMotion ? 0 : Math.sin(t * 2) * 0.05;
   body.position.y = bob;
   rotor.rotation.y += dt * (reducedMotion ? 4 : 18);
 
   // Cockpit mount: the camera rides the body, so pitch/bank carry into the view.
   camera.position.set(heli.position.x, heli.position.y + 0.5, heli.position.z - 0.3);
-  camera.quaternion.copy(body.quaternion);
+  camera.quaternion.copy(heli.quaternion).multiply(body.quaternion);
   // Travel is +z/+x but a camera looks down -z: yaw 180° so the cockpit
   // faces the direction of motion (W = forward, A = screen-left).
   camera.rotateY(Math.PI);

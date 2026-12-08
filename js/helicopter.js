@@ -1,5 +1,5 @@
-// Ticket #28: terrain hills now reach ~6 units (cap 12); start well above them.
-const START = new THREE.Vector3(0, 20, 0);
+// Terrain hills now reach ~15 units (cap 30); start well above them.
+const START = new THREE.Vector3(0, 35, 0);
 
 export function createHelicopter(scene) {
   const heli = new THREE.Group();
