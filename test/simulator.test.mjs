@@ -79,14 +79,15 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
     assert.match(readme, /python3 -m http\.server/);
     assert.match(readme, /W\s*\/\s*S/);
     assert.match(readme, /Arrow Up/);
-    // Ticket #20 dropped the pan row; the controls note must say first-person.
-    assert.doesNotMatch(readme, /Arrow Left \/ Arrow Right/);
+    // Ticket #20 dropped the pan row; #29 re-added Arrow Left/Right as strafe.
+    assert.doesNotMatch(readme, /Pan camera/i);
+    assert.match(readme, /Arrow Left \/ Arrow Right/);
     assert.match(readme, /first-person/i);
   });
 });
 
-describe('AC2: WASD + altitude + pan controls', () => {
-  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right pan), with preventDefault', () => {
+describe('AC2: heading-relative movement, turn, strafe + altitude controls', () => {
+  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right strafe), with preventDefault', () => {
     assert.match(
       inputJs,
       /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'[^\]]*'ArrowLeft'[^\]]*'ArrowRight'/,
@@ -96,7 +97,7 @@ describe('AC2: WASD + altitude + pan controls', () => {
     assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
-  test('movement axes unchanged; camera pinned to the cockpit mount (ticket #20)', () => {
+  test('W/S thrust along heading, A/D yaw; camera pinned to the cockpit mount (tickets #20/#29)', () => {
     // Ticket #20 replaced the orbit chase camera with a fixed cockpit mount:
     // the camera rides the heli at offset (0, +0.5, -0.3) and copies the
     // body quaternion so pitch/bank carry into the view.
@@ -106,8 +107,15 @@ describe('AC2: WASD + altitude + pan controls', () => {
       'camera must ride the heli at the cockpit offset'
     );
     assert.match(mainJs, /camera\.quaternion\.copy\(body\.quaternion\)/, 'camera inherits body pitch/bank');
-    assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
-    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x, D->-x');
+    assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->forward, S->backward along heading');
+    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->yaw+, D->yaw-');
+  });
+
+  test('ArrowLeft/Right strafe perpendicular to heading; only A/D change yaw', () => {
+    assert.match(mainJs, /\(keys\.ArrowRight \? 1 : 0\) - \(keys\.ArrowLeft \? 1 : 0\)/, 'ArrowRight->+strafe, ArrowLeft->-strafe');
+    const yawWrites = mainJs.match(/heli\.rotation\.y\s*[+\-]=/g) || [];
+    assert.strictEqual(yawWrites.length, 1, `yaw must be written exactly once per frame, got ${yawWrites.length}`);
+    assert.match(mainJs, /heli\.rotation\.y \+= turn \* YAW_SPEED \* dt/, 'yaw comes from the A/D turn input');
   });
 
   test('orbit/pan camera math is gone (ticket #20 removed it)', () => {
@@ -124,6 +132,11 @@ describe('AC2: WASD + altitude + pan controls', () => {
     assert.ok(minAlt >= 1, `MIN_ALT ${minAlt} must keep the object above the ground plane`);
     assert.ok(maxAlt > minAlt);
     assert.match(mainJs, /target\.y = Math\.max\(MIN_ALT, Math\.min\(MAX_ALT, target\.y\)\)/);
+  });
+
+  test('BOUND clamps keep the helicopter inside the field (#29: unchanged)', () => {
+    assert.match(mainJs, /target\.x = Math\.max\(-BOUND, Math\.min\(BOUND, target\.x\)\)/);
+    assert.match(mainJs, /target\.z = Math\.max\(-BOUND, Math\.min\(BOUND, target\.z\)\)/);
   });
 
   test('motion while keys held is smooth: dt clamp + lerp + rAF loop, no hard sleeps', () => {

@@ -20,6 +20,7 @@ createCamera(canvas, () => heli.position);
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
 const TILT = 0.35;
+const YAW_SPEED = 1.8;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resize() {
@@ -37,9 +38,15 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
+  const turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  heli.rotation.y += turn * YAW_SPEED * dt;
+  const yaw = heli.rotation.y;
+  const thrust = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const strafe = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  // Heading-relative: forward = (sin yaw, 0, cos yaw), right = (-cos yaw, 0, sin yaw).
   const move = new THREE.Vector3(
-    (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0), 0,
-    (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)
+    Math.sin(yaw) * thrust - Math.cos(yaw) * strafe, 0,
+    Math.cos(yaw) * thrust + Math.sin(yaw) * strafe
   );
   if (move.lengthSq() > 0) move.normalize().multiplyScalar(SPEED * dt);
   target.add(move);
@@ -53,7 +60,7 @@ function frame() {
 
   // Bank/pitch toward travel; idle targets are 0, so the body returns level.
   // The cockpit faces travel (+z, see the yaw fix below): W dips the nose via
-  // positive x rotation; +x travel (A) banks via negative z rotation.
+  // positive x rotation; +x travel (ArrowLeft) banks via negative z rotation.
   const dir = move.clone().normalize();
   const tiltX = reducedMotion ? 0 : dir.z * TILT;
   const tiltZ = reducedMotion ? 0 : -dir.x * TILT;

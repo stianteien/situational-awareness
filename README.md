@@ -26,8 +26,9 @@ Without Docker, the API runs separately: `python3 api/server.py` → <http://loc
 
 | Key | Action |
 | --- | --- |
-| W / S | Move forward / backward |
-| A / D | Move left / right |
+| W / S | Fly forward / backward along the facing direction |
+| A / D | Turn left / right |
+| Arrow Left / Arrow Right | Strafe left / right relative to heading |
 | Arrow Up / Arrow Down | Raise / lower altitude |
 | Space | Take image (sent to the API; shown in the bottom-right corner) |
 
