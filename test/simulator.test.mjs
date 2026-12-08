@@ -151,18 +151,24 @@ describe('AC3: full-world traversal and camera never below ground', () => {
     assert.match(mainJs, /target\.z = Math\.max\(-BOUND, Math\.min\(BOUND, target\.z\)\)/);
   });
 
-  test('5-10 scattered primitives, all inside the bounds and above the ground', () => {
+  test('5-10 scattered primitives, all inside the bounds and seated on the terrain', () => {
+    // Ticket #28: pos is now [x, z] and y is derived from terrainHeight, so
+    // the hardcoded-y check is replaced by a seating-code check.
     const items = [
       ...sceneJs.matchAll(
-        /\{ geo: new THREE\.\w+Geometry\([^)]*\), pos: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\] \}/g
+        /\{ geo: new THREE\.\w+Geometry\([^)]*\), pos: \[(-?[\d.]+), (-?[\d.]+)\], h: [\d.]+ \}/g
       ),
     ];
     assert.ok(items.length >= 5 && items.length <= 10, `expected 5-10 objects, found ${items.length}`);
-    for (const [, xs, ys, zs] of items) {
-      const [x, y, z] = [Number(xs), Number(ys), Number(zs)];
+    for (const [, xs, zs] of items) {
+      const [x, z] = [Number(xs), Number(zs)];
       assert.ok(Math.abs(x) <= bound && Math.abs(z) <= bound, `object at (${x}, ${z}) outside bounds ±${bound}`);
-      assert.ok(y > 0, `object at y=${y} must sit above the ground plane`);
     }
+    assert.match(
+      sceneJs,
+      /mesh\.position\.set\(x, terrainHeight\(x, z\) \+ item\.h, z\)/,
+      'primitives must be seated on the terrain via terrainHeight'
+    );
   });
 
   test('helicopter starts above ground; camera rides the heli above the ground plane', () => {
@@ -205,17 +211,49 @@ describe('Ticket #22: hilly green terrain (ground only)', () => {
     assert.doesNotMatch(sceneJs, /Math\.random/, 'terrain must be deterministic');
   });
 
-  test('terrain keeps the green look, modest amplitude, and no grid helper', () => {
+  test('terrain keeps the green look, deep amplitude, and no grid helper', () => {
     assert.match(sceneJs, /MeshLambertMaterial\(\{ color: 0x4a8f3c \}\)/);
     assert.doesNotMatch(sceneJs, /GridHelper/, 'grid would float/clip through hills');
     const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
-    assert.ok(amp > 2, `hills must exceed 2 units, amplitude constant is ${amp}`);
-    assert.ok(amp <= 4, `amplitude ${amp} must stay <= 4 so objects clear the hills`);
+    // Ticket #28 deliberately raised the cap from 4 to 12: hills must be
+    // deep enough to hide behind (peak-to-peak >= 6). This is a deliberate
+    // strengthening of the #22 check, not a weakening — the old `amp <= 4`
+    // bounded a ~2.7-unit field that no longer exists.
+    assert.ok(amp >= 6, `amplitude ${amp} must be >= 6 so hideable hills exist`);
   });
 
   test('helicopter start clears the tallest possible hill', () => {
     const startY = Number(heliJs.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
     const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
     assert.ok(startY > amp, `heli start y=${startY} must be above max hill height ${amp}`);
+  });
+});
+
+describe('Ticket #28: flat plains and hilly, hideable regions coexist', () => {
+  test('heightfield has a flat region (relief < 1 per 20x20) and hilly regions (peak-to-peak >= 6)', () => {
+    // Extract the pure-math height function from scene.js (no THREE needed)
+    // and sample it over the whole field.
+    const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
+    const fnBody = sceneJs.match(/export function terrainHeight\(x, z\) \{([\s\S]*?)\n\}/)[1];
+    assert.ok(fnBody, 'terrainHeight source must be extractable from scene.js');
+    const terrainHeight = new Function('TERRAIN_MAX_HEIGHT', `return function (x, z) {${fnBody}};`)(amp);
+
+    let flat = false, hilly = false;
+    for (let x = -100; x + 20 <= 100; x += 5) {
+      for (let z = -100; z + 20 <= 100; z += 5) {
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i <= 20; i += 2) {
+          for (let j = 0; j <= 20; j += 2) {
+            const v = terrainHeight(x + i, z + j);
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+          }
+        }
+        if (hi - lo < 1) flat = true;
+        if (hi - lo >= 6) hilly = true;
+      }
+    }
+    assert.ok(flat, 'expected a flat region: relief < 1 across some 20x20 area');
+    assert.ok(hilly, 'expected hilly regions: peak-to-peak >= 6 in some 20x20 area');
   });
 });
