@@ -3,3 +3,10 @@ services:
     build: .
     ports:
       - "8000:80"
+  api:
+    image: python:alpine
+    volumes:
+      - ./api:/api
+    command: python3 /api/server.py --port 8001
+    ports:
+      - "8001:8001"
