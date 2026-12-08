@@ -131,8 +131,8 @@
       const t = clock.elapsedTime;
 
       const move = new THREE.Vector3(
-        (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0,
-        (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0)
+        (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0), 0,
+        (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)
       );
       if (move.lengthSq() > 0) move.normalize().multiplyScalar(SPEED * dt);
       target.add(move);
