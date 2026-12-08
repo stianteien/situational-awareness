@@ -1,14 +1,21 @@
 import { createScene, ELEMENTS, BOUND } from './scene.js';
 import { createHelicopter } from './helicopter.js';
 import { createInput } from './input.js';
+import { createCamera } from './camera.js';
 
 const canvas = document.getElementById('scene');
 const { renderer, scene, camera } = createScene(canvas);
 ELEMENTS.forEach((add) => add(scene));
 
-const { heli, body, rotor } = createHelicopter(scene);
+const { heli, body, tail, rotor } = createHelicopter(scene);
+// First-person cockpit view: hide the airframe so it can't occlude the camera.
+// The tilt/bob code paths below still run on the hidden meshes.
+body.visible = false;
+tail.visible = false;
+rotor.visible = false;
 const target = heli.position.clone();
 const keys = createInput(canvas);
+createCamera(canvas, () => heli.position);
 
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
@@ -26,8 +33,6 @@ addEventListener('resize', resize);
 resize();
 
 const clock = new THREE.Clock();
-const camDesired = new THREE.Vector3();
-const lookTarget = new THREE.Vector3();
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -54,8 +59,8 @@ function frame() {
   const smooth = reducedMotion ? 1 : 1 - Math.pow(0.0001, dt);
 
   // Bank/pitch toward travel; idle targets are 0, so the body returns level.
-  // Signs: +x rotation dips the nose (+z travel); +x travel is screen-left,
-  // which banks the body left via negative z rotation.
+  // The cockpit faces travel (+z, see the yaw fix below): W dips the nose via
+  // positive x rotation; +x travel (ArrowLeft) banks via negative z rotation.
   const dir = move.clone().normalize();
   const tiltX = reducedMotion ? 0 : dir.z * TILT;
   const tiltZ = reducedMotion ? 0 : -dir.x * TILT;
@@ -67,17 +72,12 @@ function frame() {
   body.position.y = bob;
   rotor.rotation.y += dt * (reducedMotion ? 4 : 18);
 
-  // Chase camera: 12 behind the heading, +5 above (yaw=0 reproduces (x, y+5, z-12)).
-  camDesired.set(
-    heli.position.x - Math.sin(yaw) * 12,
-    heli.position.y + 5,
-    heli.position.z - Math.cos(yaw) * 12
-  );
-  camera.position.lerp(camDesired, smooth * 0.6);
-  camera.position.y = Math.max(0.5, camera.position.y);
-  lookTarget.copy(heli.position);
-  lookTarget.y = Math.max(0.5, lookTarget.y);
-  camera.lookAt(lookTarget);
+  // Cockpit mount: the camera rides the body, so pitch/bank carry into the view.
+  camera.position.set(heli.position.x, heli.position.y + 0.5, heli.position.z - 0.3);
+  camera.quaternion.copy(body.quaternion);
+  // Travel is +z/+x but a camera looks down -z: yaw 180° so the cockpit
+  // faces the direction of motion (W = forward, A = screen-left).
+  camera.rotateY(Math.PI);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -85,4 +85,4 @@ function frame() {
 requestAnimationFrame(frame);
 
 // Read-only handle for the headless battle-test (test/fly.test.mjs).
-window.__heli = { heli, body };
+window.__heli = { heli, body, rotor, camera };

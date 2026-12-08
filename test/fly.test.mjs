@@ -140,6 +140,21 @@ describe('AC: battle-test in headless Chromium', () => {
     assert.ok(buf.length > 10000, `idle screenshot suspiciously small (${buf.length} bytes)`);
   });
 
+  // Ticket #20: first-person cockpit view — airframe hidden, camera mounted on the heli.
+  test('first-person view: airframe hidden, cockpit camera rides the heli', async () => {
+    const fp = await JSON.parse(await evaluate(
+      'JSON.stringify({ bodyVisible: window.__heli.body.visible, rotorVisible: window.__heli.rotor.visible, cam: window.__heli.camera.position.toArray(), heli: window.__heli.heli.position.toArray() })'
+    ));
+    assert.strictEqual(fp.bodyVisible, false, 'body mesh must not occlude the cockpit view');
+    assert.strictEqual(fp.rotorVisible, false, 'rotor mesh must not occlude the cockpit view');
+    const [cx, cy, cz] = fp.cam;
+    const [hx, hy, hz] = fp.heli;
+    assert.ok(
+      Math.abs(cx - hx) < 0.01 && Math.abs(cy - (hy + 0.5)) < 0.01 && Math.abs(cz - (hz - 0.3)) < 0.01,
+      `camera must sit at the cockpit mount (offset 0, +0.5, -0.3): cam=${fp.cam}, heli=${fp.heli}`
+    );
+  });
+
   test('holding W + ArrowUp tilts the body toward travel and climbs', async () => {
     const start = await pageState();
     await keyDown('KeyW', 'w', 87);
@@ -149,6 +164,11 @@ describe('AC: battle-test in headless Chromium', () => {
     assert.ok(state.z > start.z + 2, `W must move forward (+z) at rest yaw (z=${state.z})`);
     assert.ok(state.rotX > 0.05, `W must dip the nose (rotation.x=${state.rotX})`);
     assert.ok(state.y > 8, `ArrowUp must climb (y=${state.y})`);
+    // First-person controls must not be inverted: the camera's forward
+    // direction must align with the direction the heli actually moved.
+    const disp = state.pos.map((v, i) => v - start.pos[i]);
+    const dot = state.fwd[0] * disp[0] + state.fwd[1] * disp[1] + state.fwd[2] * disp[2];
+    assert.ok(dot > 0, `W must fly toward the camera's view (dot=${dot}, fwd=${state.fwd}, pos=${state.pos})`);
     const mid = await screenshot('02-mid-flight.png');
     assert.notDeepStrictEqual(mid, await readScreenshot('01-idle.png'), 'mid-flight frame must differ from idle');
   });
@@ -297,7 +317,16 @@ describe('AC: battle-test in headless Chromium', () => {
 
   async function pageState() {
     return JSON.parse(await evaluate(
-      'JSON.stringify({ rotX: window.__heli.body.rotation.x, rotZ: window.__heli.body.rotation.z, x: window.__heli.heli.position.x, y: window.__heli.heli.position.y, z: window.__heli.heli.position.z, yaw: window.__heli.heli.rotation.y })'
+      `JSON.stringify({
+        rotX: window.__heli.body.rotation.x,
+        rotZ: window.__heli.body.rotation.z,
+        x: window.__heli.heli.position.x,
+        y: window.__heli.heli.position.y,
+        z: window.__heli.heli.position.z,
+        yaw: window.__heli.heli.rotation.y,
+        pos: window.__heli.heli.position.toArray(),
+        fwd: new THREE.Vector3(0, 0, -1).applyQuaternion(window.__heli.camera.quaternion).toArray()
+      })`
     ));
   }
 

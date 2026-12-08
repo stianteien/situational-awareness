@@ -13,6 +13,16 @@
       background: rgba(0, 0, 0, 0.55); color: #fff; border-radius: 6px;
       font: 13px/1.5 system-ui, sans-serif; pointer-events: none;
     }
+    #captures {
+      position: fixed; right: 10px; bottom: 10px; margin: 0; padding: 0;
+      list-style: none; display: flex; flex-direction: column;
+      gap: 6px; pointer-events: none;
+    }
+    #captures img {
+      width: 96px; height: 54px; object-fit: cover; display: block;
+      border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 4px;
+    }
+    #captures li[data-state="failed"] img { border-color: #d9534f; }
   </style>
 </head>
 <body>
@@ -20,8 +30,10 @@
   <div id="hud" aria-hidden="true">
     <strong>Helicopter Explorer</strong><br>
     W/A/S/D &mdash; move &nbsp;|&nbsp; &uarr;/&darr; &mdash; altitude<br>
-    Click the scene if keys stop working, then fly again.
+    Click the scene if keys stop working, then fly again.<br>
+    Space &mdash; take image
   </div>
+  <ul id="captures" aria-label="Images sent to the API"></ul>
   <script src="vendor/three.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
