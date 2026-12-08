@@ -39,7 +39,9 @@ export function addScatteredPrimitives(scene) {
 export const ELEMENTS = [addScatteredPrimitives];
 
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // preserveDrawingBuffer: the canvas must stay readable via toDataURL
+  // after render (Ticket #31 capture).
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new THREE.Scene();
