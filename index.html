@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Helicopter Explorer</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #87ceeb; }
+    #scene { display: block; width: 100vw; height: 100vh; outline: none; }
+    #scene:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.55); color: #fff; border-radius: 6px;
+      font: 13px/1.5 system-ui, sans-serif; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" tabindex="0" aria-label="3D helicopter simulator. Use W A S D to move and arrow up and down to change altitude."></canvas>
+  <div id="hud" aria-hidden="true">
+    <strong>Helicopter Explorer</strong><br>
+    W/A/S/D &mdash; move &nbsp;|&nbsp; &uarr;/&darr; &mdash; altitude<br>
+    Click the scene if keys stop working, then fly again.
+  </div>
+  <script src="vendor/three.min.js"></script>
+  <script>
+    'use strict';
+
+    const canvas = document.getElementById('scene');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 60, 190);
+
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+    sun.position.set(40, 60, 25);
+    scene.add(sun);
+
+    const GROUND_SIZE = 200;
+    const BOUND = GROUND_SIZE / 2 - 5;
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
+      new THREE.MeshLambertMaterial({ color: 0x4a8f3c })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(GROUND_SIZE, 40, 0x2f6b26, 0x2f6b26);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const primitiveMaterials = [0xd9534f, 0x5bc0de, 0xf0ad4e, 0x9b59b6, 0x3498db, 0x2ecc71, 0xe67e22, 0x1abc9c];
+    const scattered = [
+      { geo: new THREE.BoxGeometry(4, 4, 4), pos: [-30, 2, -25] },
+      { geo: new THREE.ConeGeometry(3, 6, 24), pos: [25, 3, -40] },
+      { geo: new THREE.TorusGeometry(2.5, 0.8, 16, 32), pos: [45, 3, 15] },
+      { geo: new THREE.SphereGeometry(3, 24, 18), pos: [-45, 3, 30] },
+      { geo: new THREE.CylinderGeometry(2, 2, 8, 20), pos: [10, 4, 45] },
+      { geo: new THREE.TorusKnotGeometry(2, 0.6, 80, 12), pos: [-15, 4, 55] },
+      { geo: new THREE.IcosahedronGeometry(3, 0), pos: [55, 3, -10] },
+      { geo: new THREE.DodecahedronGeometry(3, 0), pos: [-55, 3, -45] },
+    ];
+    scattered.forEach((item, i) => {
+      const mesh = new THREE.Mesh(item.geo, new THREE.MeshLambertMaterial({ color: primitiveMaterials[i] }));
+      mesh.position.set(...item.pos);
+      scene.add(mesh);
+    });
+
+    const heli = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 16),
+      new THREE.MeshLambertMaterial({ color: 0xc0392b })
+    );
+    body.scale.set(1, 0.8, 1.4);
+    heli.add(body);
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.2, 2.2),
+      new THREE.MeshLambertMaterial({ color: 0x922b21 })
+    );
+    tail.position.set(0, 0.1, 1.6);
+    heli.add(tail);
+    const rotor = new THREE.Group();
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.06, 0.3),
+      new THREE.MeshLambertMaterial({ color: 0x333333 })
+    );
+    rotor.add(blade);
+    rotor.position.y = 1.1;
+    heli.add(rotor);
+    scene.add(heli);
+
+    const START = new THREE.Vector3(0, 6, 0);
+    heli.position.copy(START);
+    const target = START.clone();
+    camera.position.set(0, 10, -12);
+
+    const keys = Object.create(null);
+    const HANDLED = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown']);
+    addEventListener('keydown', (e) => {
+      if (HANDLED.has(e.code)) { keys[e.code] = true; e.preventDefault(); }
+    });
+    addEventListener('keyup', (e) => { delete keys[e.code]; });
+    canvas.addEventListener('pointerdown', () => canvas.focus());
+    canvas.focus();
+
+    const MIN_ALT = 1.5, MAX_ALT = 30;
+    const SPEED = 14, ALT_SPEED = 8;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function resize() {
+      const w = innerWidth, h = innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    addEventListener('resize', resize);
+    resize();
+
+    const clock = new THREE.Clock();
+    const camDesired = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
+
+    function frame() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      const move = new THREE.Vector3(
+        (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0,
+        (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0)
+      );
+      if (move.lengthSq() > 0) move.normalize().multiplyScalar(SPEED * dt);
+      target.add(move);
+      target.x = Math.max(-BOUND, Math.min(BOUND, target.x));
+      target.z = Math.max(-BOUND, Math.min(BOUND, target.z));
+      if (keys.ArrowUp) target.y += ALT_SPEED * dt;
+      if (keys.ArrowDown) target.y -= ALT_SPEED * dt;
+      target.y = Math.max(MIN_ALT, Math.min(MAX_ALT, target.y));
+
+      const smooth = reducedMotion ? 1 : 1 - Math.pow(0.0001, dt);
+      heli.position.lerp(target, smooth);
+      const bob = reducedMotion ? 0 : Math.sin(t * 2) * 0.15;
+      body.position.y = bob;
+      rotor.rotation.y += dt * (reducedMotion ? 4 : 18);
+
+      camDesired.set(heli.position.x, heli.position.y + 5, heli.position.z - 12);
+      camera.position.lerp(camDesired, smooth * 0.6);
+      camera.position.y = Math.max(0.5, camera.position.y);
+      lookTarget.copy(heli.position);
+      lookTarget.y = Math.max(0.5, lookTarget.y);
+      camera.lookAt(lookTarget);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
