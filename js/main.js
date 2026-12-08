@@ -13,6 +13,8 @@ const keys = createInput(canvas);
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
 const TILT = 0.35;
+const PAN_SPEED = 1.6;
+let panAngle = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resize() {
@@ -60,7 +62,13 @@ function frame() {
   body.position.y = bob;
   rotor.rotation.y += dt * (reducedMotion ? 4 : 18);
 
-  camDesired.set(heli.position.x, heli.position.y + 5, heli.position.z - 12);
+  if (keys.ArrowLeft) panAngle += PAN_SPEED * dt;
+  if (keys.ArrowRight) panAngle -= PAN_SPEED * dt;
+  camDesired.set(
+    heli.position.x + Math.sin(panAngle) * 12,
+    heli.position.y + 5,
+    heli.position.z - Math.cos(panAngle) * 12
+  );
   camera.position.lerp(camDesired, smooth * 0.6);
   camera.position.y = Math.max(0.5, camera.position.y);
   lookTarget.copy(heli.position);

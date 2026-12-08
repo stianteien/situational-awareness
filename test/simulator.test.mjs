@@ -79,25 +79,38 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
     assert.match(readme, /python3 -m http\.server/);
     assert.match(readme, /W\s*\/\s*S/);
     assert.match(readme, /Arrow Up/);
+    assert.match(readme, /Arrow Left \/ Arrow Right/);
   });
 });
 
-describe('AC2: WASD + altitude controls', () => {
-  test('keydown/keyup track W A S D and Arrow Up/Down, with preventDefault', () => {
+describe('AC2: WASD + altitude + pan controls', () => {
+  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right pan), with preventDefault', () => {
     assert.match(
       inputJs,
-      /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'/,
-      'HANDLED set must cover WASD + ArrowUp/Down'
+      /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'[^\]]*'ArrowLeft'[^\]]*'ArrowRight'/,
+      'HANDLED set must cover WASD + ArrowUp/Down + ArrowLeft/Right'
     );
     assert.match(inputJs, /addEventListener\('keydown'[\s\S]*?keys\[e\.code\] = true; e\.preventDefault\(\)/);
     assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
-  test('movement axes match the chase-camera geometry (regression for aa48fbe fix)', () => {
-    // Camera trails at z-12 looking toward +z: screen-forward=+z, screen-right=-x.
-    assert.match(mainJs, /camDesired\.set\(heli\.position\.x, heli\.position\.y \+ 5, heli\.position\.z - 12\)/);
+  test('movement axes + pan orbit the chase camera around the heli (regression for aa48fbe fix)', () => {
+    // Camera orbits the heli around Y at radius 12, +5 height; panAngle=0
+    // reproduces the original trail spot (x, y+5, z-12) looking toward +z.
+    assert.match(
+      mainJs,
+      /camDesired\.set\(\s*heli\.position\.x \+ Math\.sin\(panAngle\) \* 12,\s*heli\.position\.y \+ 5,\s*heli\.position\.z - Math\.cos\(panAngle\) \* 12\s*\)/,
+      'camera must orbit the heli around Y at radius 12 and +5 height'
+    );
     assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
     assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
+  });
+
+  test('ArrowLeft/Right pan the camera at a constant rate; angle persists after release', () => {
+    // Sign convention: ArrowLeft orbits left relative to the current view.
+    assert.match(mainJs, /if \(keys\.ArrowLeft\) panAngle \+= PAN_SPEED \* dt/);
+    assert.match(mainJs, /if \(keys\.ArrowRight\) panAngle -= PAN_SPEED \* dt/);
+    assert.doesNotMatch(mainJs, /^\s*panAngle = 0\b/m, 'pan angle must not reset (no snap-back)');
   });
 
   test('ArrowUp/Down change altitude, clamped above the ground', () => {
@@ -173,5 +186,29 @@ describe('AC4: new elements plug into the registry without editing existing code
     assert.match(sceneJs, /export function addScatteredPrimitives\(scene\) \{/);
     assert.match(mainJs, /ELEMENTS\.forEach\(\(add\) => add\(scene\)\)/);
     assert.doesNotMatch(sceneJs, /createScene[\s\S]*addScatteredPrimitives\(/, 'createScene must not hard-wire elements');
+  });
+});
+
+describe('Ticket #22: hilly green terrain (ground only)', () => {
+  test('ground is a segmented plane displaced by a deterministic, RNG-free height function', () => {
+    assert.match(sceneJs, /new THREE\.PlaneGeometry\(GROUND_SIZE, GROUND_SIZE, 128, 128\)/);
+    assert.match(sceneJs, /export function terrainHeight\(x, z\) \{/);
+    assert.match(sceneJs, /positions\.setZ\(i, terrainHeight\(/);
+    assert.match(sceneJs, /computeVertexNormals\(\)/);
+    assert.doesNotMatch(sceneJs, /Math\.random/, 'terrain must be deterministic');
+  });
+
+  test('terrain keeps the green look, modest amplitude, and no grid helper', () => {
+    assert.match(sceneJs, /MeshLambertMaterial\(\{ color: 0x4a8f3c \}\)/);
+    assert.doesNotMatch(sceneJs, /GridHelper/, 'grid would float/clip through hills');
+    const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
+    assert.ok(amp > 2, `hills must exceed 2 units, amplitude constant is ${amp}`);
+    assert.ok(amp <= 4, `amplitude ${amp} must stay <= 4 so objects clear the hills`);
+  });
+
+  test('helicopter start clears the tallest possible hill', () => {
+    const startY = Number(heliJs.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
+    const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
+    assert.ok(startY > amp, `heli start y=${startY} must be above max hill height ${amp}`);
   });
 });
