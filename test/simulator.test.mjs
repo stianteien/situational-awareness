@@ -175,3 +175,27 @@ describe('AC4: new elements plug into the registry without editing existing code
     assert.doesNotMatch(sceneJs, /createScene[\s\S]*addScatteredPrimitives\(/, 'createScene must not hard-wire elements');
   });
 });
+
+describe('Ticket #22: hilly green terrain (ground only)', () => {
+  test('ground is a segmented plane displaced by a deterministic, RNG-free height function', () => {
+    assert.match(sceneJs, /new THREE\.PlaneGeometry\(GROUND_SIZE, GROUND_SIZE, 128, 128\)/);
+    assert.match(sceneJs, /export function terrainHeight\(x, z\) \{/);
+    assert.match(sceneJs, /positions\.setZ\(i, terrainHeight\(/);
+    assert.match(sceneJs, /computeVertexNormals\(\)/);
+    assert.doesNotMatch(sceneJs, /Math\.random/, 'terrain must be deterministic');
+  });
+
+  test('terrain keeps the green look, modest amplitude, and no grid helper', () => {
+    assert.match(sceneJs, /MeshLambertMaterial\(\{ color: 0x4a8f3c \}\)/);
+    assert.doesNotMatch(sceneJs, /GridHelper/, 'grid would float/clip through hills');
+    const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
+    assert.ok(amp > 2, `hills must exceed 2 units, amplitude constant is ${amp}`);
+    assert.ok(amp <= 4, `amplitude ${amp} must stay <= 4 so objects clear the hills`);
+  });
+
+  test('helicopter start clears the tallest possible hill', () => {
+    const startY = Number(heliJs.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
+    const amp = Number(sceneJs.match(/TERRAIN_MAX_HEIGHT = ([\d.]+)/)[1]);
+    assert.ok(startY > amp, `heli start y=${startY} must be above max hill height ${amp}`);
+  });
+});
