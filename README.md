@@ -1,6 +1,6 @@
 # 3D Helicopter Explorer
 
-A small 3D world rendered in the browser (Three.js r160, vendored locally — no build step, works offline). Fly a floating helicopter over hilly green terrain and view the scattered 3D objects.
+A small 3D world rendered in the browser (Three.js r160, vendored locally — no build step, works offline). Fly a floating helicopter over green terrain with flat plains and deep, hideable hills, and view the scattered 3D objects.
 
 Source is split into plain ES modules under `js/` (`main.js` bootstrap/loop, `scene.js` renderer/camera/lights/world + `ELEMENTS` registry, `helicopter.js`, `input.js`); a new scene element is one new module plus one `ELEMENTS` entry in `js/scene.js`.
 
