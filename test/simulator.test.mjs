@@ -79,7 +79,9 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
     assert.match(readme, /python3 -m http\.server/);
     assert.match(readme, /W\s*\/\s*S/);
     assert.match(readme, /Arrow Up/);
-    assert.match(readme, /Arrow Left \/ Arrow Right/);
+    // Ticket #20 dropped the pan row; the controls note must say first-person.
+    assert.doesNotMatch(readme, /Arrow Left \/ Arrow Right/);
+    assert.match(readme, /first-person/i);
   });
 });
 
@@ -94,23 +96,23 @@ describe('AC2: WASD + altitude + pan controls', () => {
     assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
-  test('movement axes + pan orbit the chase camera around the heli (regression for aa48fbe fix)', () => {
-    // Camera orbits the heli around Y at radius 12, +5 height; panAngle=0
-    // reproduces the original trail spot (x, y+5, z-12) looking toward +z.
+  test('movement axes unchanged; camera pinned to the cockpit mount (ticket #20)', () => {
+    // Ticket #20 replaced the orbit chase camera with a fixed cockpit mount:
+    // the camera rides the heli at offset (0, +0.5, -0.3) and copies the
+    // body quaternion so pitch/bank carry into the view.
     assert.match(
       mainJs,
-      /camDesired\.set\(\s*heli\.position\.x \+ Math\.sin\(panAngle\) \* 12,\s*heli\.position\.y \+ 5,\s*heli\.position\.z - Math\.cos\(panAngle\) \* 12\s*\)/,
-      'camera must orbit the heli around Y at radius 12 and +5 height'
+      /camera\.position\.set\(heli\.position\.x, heli\.position\.y \+ 0\.5, heli\.position\.z - 0\.3\)/,
+      'camera must ride the heli at the cockpit offset'
     );
+    assert.match(mainJs, /camera\.quaternion\.copy\(body\.quaternion\)/, 'camera inherits body pitch/bank');
     assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
-    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
+    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x, D->-x');
   });
 
-  test('ArrowLeft/Right pan the camera at a constant rate; angle persists after release', () => {
-    // Sign convention: ArrowLeft orbits left relative to the current view.
-    assert.match(mainJs, /if \(keys\.ArrowLeft\) panAngle \+= PAN_SPEED \* dt/);
-    assert.match(mainJs, /if \(keys\.ArrowRight\) panAngle -= PAN_SPEED \* dt/);
-    assert.doesNotMatch(mainJs, /^\s*panAngle = 0\b/m, 'pan angle must not reset (no snap-back)');
+  test('orbit/pan camera math is gone (ticket #20 removed it)', () => {
+    assert.doesNotMatch(mainJs, /panAngle|PAN_SPEED|camDesired|lookTarget/);
+    assert.doesNotMatch(mainJs, /camera\.lookAt/, 'no more lookAt chase camera');
   });
 
   test('ArrowUp/Down change altitude, clamped above the ground', () => {
@@ -163,11 +165,16 @@ describe('AC3: full-world traversal and camera never below ground', () => {
     }
   });
 
-  test('helicopter starts above ground; camera and look target clamped above ground', () => {
+  test('helicopter starts above ground; camera rides the heli above the ground plane', () => {
     const startY = Number(heliJs.match(/const START = new THREE\.Vector3\(0, ([\d.]+), 0\)/)[1]);
     assert.ok(startY > 0, 'heli must start airborne');
-    assert.match(mainJs, /camera\.position\.y = Math\.max\(0\.5, camera\.position\.y\)/);
-    assert.match(mainJs, /lookTarget\.y = Math\.max\(0\.5, lookTarget\.y\)/);
+    // Ticket #20: the camera is pinned to the heli (offset +0.5 y) instead of
+    // floating free, and the heli target stays clamped to MIN_ALT > 0, so the
+    // old Math.max(0.5, ...) camera clamp is no longer needed.
+    assert.match(mainJs, /camera\.position\.set\(heli\.position\.x, heli\.position\.y \+ 0\.5,/);
+    assert.match(mainJs, /target\.y = Math\.max\(MIN_ALT, Math\.min\(MAX_ALT, target\.y\)\)/);
+    const minAlt = Number(mainJs.match(/MIN_ALT = ([\d.]+)/)[1]);
+    assert.ok(minAlt + 0.5 > 0, `camera height (MIN_ALT ${minAlt} + 0.5) stays above the ground plane`);
   });
 });
 

@@ -24,5 +24,5 @@ export function createHelicopter(scene) {
   heli.add(rotor);
   scene.add(heli);
   heli.position.copy(START);
-  return { heli, body, rotor };
+  return { heli, body, tail, rotor };
 }

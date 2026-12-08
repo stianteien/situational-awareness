@@ -133,6 +133,21 @@ describe('AC: battle-test in headless Chromium', () => {
     assert.ok(buf.length > 10000, `idle screenshot suspiciously small (${buf.length} bytes)`);
   });
 
+  // Ticket #20: first-person cockpit view — airframe hidden, camera mounted on the heli.
+  test('first-person view: airframe hidden, cockpit camera rides the heli', async () => {
+    const fp = await JSON.parse(await evaluate(
+      'JSON.stringify({ bodyVisible: window.__heli.body.visible, rotorVisible: window.__heli.rotor.visible, cam: window.__heli.camera.position.toArray(), heli: window.__heli.heli.position.toArray() })'
+    ));
+    assert.strictEqual(fp.bodyVisible, false, 'body mesh must not occlude the cockpit view');
+    assert.strictEqual(fp.rotorVisible, false, 'rotor mesh must not occlude the cockpit view');
+    const [cx, cy, cz] = fp.cam;
+    const [hx, hy, hz] = fp.heli;
+    assert.ok(
+      Math.abs(cx - hx) < 0.01 && Math.abs(cy - (hy + 0.5)) < 0.01 && Math.abs(cz - (hz - 0.3)) < 0.01,
+      `camera must sit at the cockpit mount (offset 0, +0.5, -0.3): cam=${fp.cam}, heli=${fp.heli}`
+    );
+  });
+
   test('holding W + ArrowUp tilts the body toward travel and climbs', async () => {
     await keyDown('KeyW', 'w', 87);
     await keyDown('ArrowUp', 'ArrowUp', 38);
