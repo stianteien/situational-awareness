@@ -154,6 +154,14 @@ describe('AC: battle-test in headless Chromium', () => {
     await keyUp('ArrowUp', 'ArrowUp', 38);
   });
 
+  test('holding A rolls the body toward travel (screen-left)', async () => {
+    await keyDown('KeyA', 'a', 65);
+    await sleep(1200);
+    const state = await pageState();
+    assert.ok(state.rotZ < -0.05, `A must bank left (rotation.z=${state.rotZ})`);
+    await keyUp('KeyA', 'a', 65);
+  });
+
   test('prefers-reduced-motion: body stays level while moving', async () => {
     // matchMedia is read once at module load: emulate first, then reload.
     await cdp.send('Emulation.setEmulatedMedia', {
