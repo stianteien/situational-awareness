@@ -6,6 +6,14 @@ Source is split into plain ES modules under `js/` (`main.js` bootstrap/loop, `sc
 
 ## Run
 
+With Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Or, without Docker:
+
 ```bash
 python3 -m http.server
 ```
