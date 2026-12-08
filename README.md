@@ -12,15 +12,33 @@ With Docker Compose:
 docker compose up --build
 ```
 
-Or, without Docker:
+Compose starts four services:
+
+| Service | What it is | Where |
+| --- | --- | --- |
+| web | the static app | <http://localhost:8000/> |
+| api | the image-analysis API | <http://localhost:8001/health> |
+| postgres | upload metadata store (user/db/password: `heli`) | container network, port 5432 |
+| rustfs | S3-compatible object store | S3 API <http://localhost:9000>, console <http://localhost:9001> (`rustfsadmin` / `rustfsadmin`) |
+
+`POST /analyze` uploads the raw image bytes to the rustfs bucket `uploads` and inserts one metadata row into the postgres `uploads` table, returning the object key:
 
 ```bash
-python3 -m http.server
+curl -s -X POST -H 'Content-Type: image/png' --data-binary @image.png http://localhost:8001/analyze
+# -> {"status": "accepted", "content_type": "image/png", "size_bytes": 68, "object_key": "….png"}
+docker compose exec postgres psql -U heli -d heli -c 'SELECT object_key, content_type, size_bytes, created_at FROM uploads;'
 ```
 
-Compose starts both services: the static app at <http://localhost:8000/> and the image-analysis API (stub) at <http://localhost:8001/health>.
+The api container installs its only dependency (`pg8000`) at start-up; the rustfs/postgres data lives in the `rustfsdata`/`pgdata` named volumes.
 
-Without Docker, the API runs separately: `python3 api/server.py` → <http://localhost:8001/health>.
+Without Docker:
+
+```bash
+python3 -m http.server        # static app only
+python3 api/server.py         # API at <http://localhost:8001/health>, no storage
+```
+
+Without storage env vars the API response carries no `object_key` (analysis stubbed); set `STORAGE_BACKEND=stub` to exercise the object-key path without starting postgres/rustfs. See `api/server.py` for the full storage env (`RUSTFS_ENDPOINT`, `PG_HOST`, …).
 
 ## Controls
 
