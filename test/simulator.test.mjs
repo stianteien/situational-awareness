@@ -152,11 +152,12 @@ describe('AC3: full-world traversal and camera never below ground', () => {
   });
 
   test('5-10 scattered primitives, all inside the bounds and seated on the terrain', () => {
-    // Ticket #28: pos is now [x, z] and y is derived from terrainHeight, so
-    // the hardcoded-y check is replaced by a seating-code check.
+    // Ticket #28: pos is now [x, z] and y is derived from terrainHeight plus
+    // the geometry's own bounding box, so the hardcoded-y check is replaced
+    // by a seating-code check.
     const items = [
       ...sceneJs.matchAll(
-        /\{ geo: new THREE\.\w+Geometry\([^)]*\), pos: \[(-?[\d.]+), (-?[\d.]+)\], h: [\d.]+ \}/g
+        /\{ geo: new THREE\.\w+Geometry\([^)]*\), pos: \[(-?[\d.]+), (-?[\d.]+)\] \}/g
       ),
     ];
     assert.ok(items.length >= 5 && items.length <= 10, `expected 5-10 objects, found ${items.length}`);
@@ -166,7 +167,12 @@ describe('AC3: full-world traversal and camera never below ground', () => {
     }
     assert.match(
       sceneJs,
-      /mesh\.position\.set\(x, terrainHeight\(x, z\) \+ item\.h, z\)/,
+      /item\.geo\.computeBoundingBox\(\)/,
+      'seating height must come from the geometry bounding box, not hand-tuned constants'
+    );
+    assert.match(
+      sceneJs,
+      /mesh\.position\.set\(x, terrainHeight\(x, z\) \+ h, z\)/,
       'primitives must be seated on the terrain via terrainHeight'
     );
   });

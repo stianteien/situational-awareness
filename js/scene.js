@@ -3,11 +3,13 @@ export const BOUND = GROUND_SIZE / 2 - 5;
 
 // Deterministic multi-octave heightfield, scaled by a regional mask so the
 // world has flat plains (mask ~0) and hilly regions (mask ~1) with relief
-// big enough to hide behind. Peak ~6, capped at 12.
+// big enough to hide behind. Peak ~6, capped at 12. The mask is a product of
+// two sign-changing sines, so hills occupy the x/z diagonal quadrants and
+// the other quadrants stay flat — it varies in both axes, not just amplitude.
 const TERRAIN_MAX_HEIGHT = 12;
 
 export function terrainHeight(x, z) {
-  const mask = Math.max(0, Math.sin(x * 0.02) * Math.cos(z * 0.015));
+  const mask = Math.max(0, Math.sin(x * 0.02) * Math.sin(z * 0.02));
   return TERRAIN_MAX_HEIGHT * mask * (
     0.5 * Math.sin(x * 0.045) * Math.cos(z * 0.05) +
     0.3 * Math.sin(x * 0.09 + 1.7) * Math.sin(z * 0.08 + 0.6) +
@@ -16,24 +18,26 @@ export function terrainHeight(x, z) {
 }
 
 const PRIMITIVE_COLORS = [0xd9534f, 0x5bc0de, 0xf0ad4e, 0x9b59b6, 0x3498db, 0x2ecc71, 0xe67e22, 0x1abc9c];
-// pos is [x, z]; h is the geometry's half-height (vertical extent below the
-// center), so y = terrainHeight + h seats each primitive on the terrain.
+// pos is [x, z]; each primitive is seated so its lowest point touches the
+// terrain, using the geometry's own bounding box (no hand-tuned heights).
 const SCATTERED = [
-  { geo: new THREE.BoxGeometry(4, 4, 4), pos: [-30, -25], h: 2 },
-  { geo: new THREE.ConeGeometry(3, 6, 24), pos: [25, -40], h: 3 },
-  { geo: new THREE.TorusGeometry(2.5, 0.8, 16, 32), pos: [45, 15], h: 3.3 },
-  { geo: new THREE.SphereGeometry(3, 24, 18), pos: [-45, 30], h: 3 },
-  { geo: new THREE.CylinderGeometry(2, 2, 8, 20), pos: [10, 45], h: 4 },
-  { geo: new THREE.TorusKnotGeometry(2, 0.6, 80, 12), pos: [-15, 55], h: 2.6 },
-  { geo: new THREE.IcosahedronGeometry(3, 0), pos: [55, -10], h: 3 },
-  { geo: new THREE.DodecahedronGeometry(3, 0), pos: [-55, -45], h: 3 },
+  { geo: new THREE.BoxGeometry(4, 4, 4), pos: [-30, -25] },
+  { geo: new THREE.ConeGeometry(3, 6, 24), pos: [25, -40] },
+  { geo: new THREE.TorusGeometry(2.5, 0.8, 16, 32), pos: [45, 15] },
+  { geo: new THREE.SphereGeometry(3, 24, 18), pos: [-45, 30] },
+  { geo: new THREE.CylinderGeometry(2, 2, 8, 20), pos: [10, 45] },
+  { geo: new THREE.TorusKnotGeometry(2, 0.6, 80, 12), pos: [-15, 55] },
+  { geo: new THREE.IcosahedronGeometry(3, 0), pos: [55, -10] },
+  { geo: new THREE.DodecahedronGeometry(3, 0), pos: [-55, -45] },
 ];
 
 export function addScatteredPrimitives(scene) {
   SCATTERED.forEach((item, i) => {
     const [x, z] = item.pos;
+    item.geo.computeBoundingBox();
+    const h = -item.geo.boundingBox.min.y;
     const mesh = new THREE.Mesh(item.geo, new THREE.MeshLambertMaterial({ color: PRIMITIVE_COLORS[i] }));
-    mesh.position.set(x, terrainHeight(x, z) + item.h, z);
+    mesh.position.set(x, terrainHeight(x, z) + h, z);
     scene.add(mesh);
   });
 }
