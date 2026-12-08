@@ -1,3 +1,5 @@
+import { addPeople } from './people.js';
+
 export const GROUND_SIZE = 200;
 export const BOUND = GROUND_SIZE / 2 - 5;
 
@@ -44,7 +46,7 @@ export function addScatteredPrimitives(scene) {
 
 // Registry of element factories: (scene) => void. A new scene element is one
 // new module exporting such a factory plus one entry here — data-only.
-export const ELEMENTS = [addScatteredPrimitives];
+export const ELEMENTS = [addScatteredPrimitives, addPeople];
 
 export function createScene(canvas) {
   // preserveDrawingBuffer: the canvas must stay readable via toDataURL
