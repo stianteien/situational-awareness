@@ -50,8 +50,8 @@ function frame() {
   const smooth = reducedMotion ? 1 : 1 - Math.pow(0.0001, dt);
 
   // Bank/pitch toward travel; idle targets are 0, so the body returns level.
-  // Signs in the cockpit view (looking down -z): +x travel is screen-right,
-  // which rolls the body via negative z rotation.
+  // The cockpit faces travel (+z, see the yaw fix below): W dips the nose via
+  // positive x rotation; +x travel (A) banks via negative z rotation.
   const dir = move.clone().normalize();
   const tiltX = reducedMotion ? 0 : dir.z * TILT;
   const tiltZ = reducedMotion ? 0 : -dir.x * TILT;
@@ -66,6 +66,9 @@ function frame() {
   // Cockpit mount: the camera rides the body, so pitch/bank carry into the view.
   camera.position.set(heli.position.x, heli.position.y + 0.5, heli.position.z - 0.3);
   camera.quaternion.copy(body.quaternion);
+  // Travel is +z/+x but a camera looks down -z: yaw 180° so the cockpit
+  // faces the direction of motion (W = forward, A = screen-left).
+  camera.rotateY(Math.PI);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
