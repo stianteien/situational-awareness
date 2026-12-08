@@ -1,6 +1,7 @@
 import { createScene, ELEMENTS, BOUND } from './scene.js';
 import { createHelicopter } from './helicopter.js';
 import { createInput } from './input.js';
+import { createCamera } from './camera.js';
 
 const canvas = document.getElementById('scene');
 const { renderer, scene, camera } = createScene(canvas);
@@ -14,6 +15,7 @@ tail.visible = false;
 rotor.visible = false;
 const target = heli.position.clone();
 const keys = createInput(canvas);
+createCamera(canvas, () => heli.position);
 
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
