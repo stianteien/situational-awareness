@@ -12,6 +12,8 @@ python3 -m http.server
 
 Then open <http://localhost:8000/>.
 
+The image-analysis API (stub) runs separately: `python3 api/server.py` → <http://localhost:8001/health>.
+
 ## Controls
 
 | Key | Action |
