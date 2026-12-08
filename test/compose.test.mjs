@@ -40,6 +40,8 @@ describe('Ticket #30: compose serves web, api, postgres, and rustfs', () => {
     assert.match(compose, /^    depends_on:/m);
     assert.match(compose, /postgres:\n        condition: service_healthy/);
     assert.match(compose, /rustfs:\n        condition: service_started/);
+    // A slow rustfs start must not leave the api dead: it restarts until the store answers.
+    assert.match(compose, /  api:\n    image: python:alpine\n    restart: unless-stopped\n/);
   });
 
   test('AC2: Dockerfile uses nginx and copies all app assets', () => {
