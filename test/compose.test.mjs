@@ -23,7 +23,10 @@ describe('Ticket #27: docker compose serves the web app and the API', () => {
   test('AC2: Dockerfile uses nginx and copies all app assets', () => {
     const dockerfile = readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
     assert.match(dockerfile, /^FROM nginx/m);
-    assert.match(dockerfile, /^COPY index\.html js\/ vendor\/ \/usr\/share\/nginx\/html\//m);
+    // Directory sources copy their contents, so each dir needs its own destination.
+    assert.match(dockerfile, /^COPY index\.html \/usr\/share\/nginx\/html\/$/m);
+    assert.match(dockerfile, /^COPY js\/ \/usr\/share\/nginx\/html\/js\/$/m);
+    assert.match(dockerfile, /^COPY vendor\/ \/usr\/share\/nginx\/html\/vendor\/$/m);
     assert.match(dockerfile, /text\/javascript js/);
     for (const p of ['index.html', 'js/main.js', 'vendor/three.min.js']) {
       assert.doesNotThrow(() => readFileSync(path.join(ROOT, p)), `${p} missing`);
