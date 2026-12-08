@@ -5,6 +5,7 @@ services:
       - "8000:80"
   api:
     image: python:alpine
+    restart: unless-stopped
     volumes:
       - ./api:/api
     command: sh -c "pip install --no-cache-dir --quiet pg8000 && exec python3 /api/server.py --port 8001"
