@@ -12,6 +12,7 @@ const keys = createInput(canvas);
 
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
+const TILT = 0.35;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resize() {
@@ -44,6 +45,16 @@ function frame() {
   target.y = Math.max(MIN_ALT, Math.min(MAX_ALT, target.y));
 
   const smooth = reducedMotion ? 1 : 1 - Math.pow(0.0001, dt);
+
+  // Bank/pitch toward travel; idle targets are 0, so the body returns level.
+  // Signs: +x rotation dips the nose (+z travel); +x travel is screen-left,
+  // which banks the body left via negative z rotation.
+  const dir = move.clone().normalize();
+  const tiltX = reducedMotion ? 0 : dir.z * TILT;
+  const tiltZ = reducedMotion ? 0 : -dir.x * TILT;
+  body.rotation.x += (tiltX - body.rotation.x) * smooth;
+  body.rotation.z += (tiltZ - body.rotation.z) * smooth;
+
   heli.position.lerp(target, smooth);
   const bob = reducedMotion ? 0 : Math.sin(t * 2) * 0.15;
   body.position.y = bob;
@@ -60,3 +71,6 @@ function frame() {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// Read-only handle for the headless battle-test (test/fly.test.mjs).
+window.__heli = { heli, body };
