@@ -7,6 +7,52 @@ services:
     image: python:alpine
     volumes:
       - ./api:/api
-    command: python3 /api/server.py --port 8001
+    command: sh -c "pip install --no-cache-dir --quiet pg8000 && exec python3 /api/server.py --port 8001"
     ports:
       - "8001:8001"
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: heli
+      PG_PASSWORD: heli
+      PG_DB: heli
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_BUCKET: uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: heli
+      POSTGRES_PASSWORD: heli
+      POSTGRES_DB: heli
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heli -d heli"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfsdata:/data
+
+volumes:
+  pgdata:
+  rustfsdata:
