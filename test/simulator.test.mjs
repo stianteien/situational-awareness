@@ -83,8 +83,8 @@ describe('AC1: python3 -m http.server at repo root serves the app', () => {
   });
 });
 
-describe('AC2: WASD + altitude + pan controls', () => {
-  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right pan), with preventDefault', () => {
+describe('AC2: heading-relative movement, turn, strafe + altitude controls', () => {
+  test('keydown/keyup track W A S D, arrows (Up/Down altitude, Left/Right strafe), with preventDefault', () => {
     assert.match(
       inputJs,
       /Set\(\[[^\]]*'KeyW'[^\]]*'KeyA'[^\]]*'KeyS'[^\]]*'KeyD'[^\]]*'ArrowUp'[^\]]*'ArrowDown'[^\]]*'ArrowLeft'[^\]]*'ArrowRight'/,
@@ -94,23 +94,23 @@ describe('AC2: WASD + altitude + pan controls', () => {
     assert.match(inputJs, /addEventListener\('keyup'[\s\S]*?delete keys\[e\.code\]/);
   });
 
-  test('movement axes + pan orbit the chase camera around the heli (regression for aa48fbe fix)', () => {
-    // Camera orbits the heli around Y at radius 12, +5 height; panAngle=0
-    // reproduces the original trail spot (x, y+5, z-12) looking toward +z.
+  test('W/S thrust along heading, A/D yaw, chase camera behind the heading', () => {
+    // Camera trails 12 behind the heading at +5 height; yaw=0 reproduces the
+    // original trail spot (x, y+5, z-12) looking toward +z.
     assert.match(
       mainJs,
-      /camDesired\.set\(\s*heli\.position\.x \+ Math\.sin\(panAngle\) \* 12,\s*heli\.position\.y \+ 5,\s*heli\.position\.z - Math\.cos\(panAngle\) \* 12\s*\)/,
-      'camera must orbit the heli around Y at radius 12 and +5 height'
+      /camDesired\.set\(\s*heli\.position\.x - Math\.sin\(yaw\) \* 12,\s*heli\.position\.y \+ 5,\s*heli\.position\.z - Math\.cos\(yaw\) \* 12\s*\)/,
+      'camera must trail the heading at radius 12 and +5 height'
     );
-    assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->+z, S->-z');
-    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->+x (screen-left), D->-x (screen-right)');
+    assert.match(mainJs, /\(keys\.KeyW \? 1 : 0\) - \(keys\.KeyS \? 1 : 0\)/, 'W->forward, S->backward along heading');
+    assert.match(mainJs, /\(keys\.KeyA \? 1 : 0\) - \(keys\.KeyD \? 1 : 0\)/, 'A->yaw+, D->yaw-');
   });
 
-  test('ArrowLeft/Right pan the camera at a constant rate; angle persists after release', () => {
-    // Sign convention: ArrowLeft orbits left relative to the current view.
-    assert.match(mainJs, /if \(keys\.ArrowLeft\) panAngle \+= PAN_SPEED \* dt/);
-    assert.match(mainJs, /if \(keys\.ArrowRight\) panAngle -= PAN_SPEED \* dt/);
-    assert.doesNotMatch(mainJs, /^\s*panAngle = 0\b/m, 'pan angle must not reset (no snap-back)');
+  test('ArrowLeft/Right strafe perpendicular to heading; only A/D change yaw', () => {
+    assert.match(mainJs, /\(keys\.ArrowRight \? 1 : 0\) - \(keys\.ArrowLeft \? 1 : 0\)/, 'ArrowRight->+strafe, ArrowLeft->-strafe');
+    const yawWrites = mainJs.match(/heli\.rotation\.y\s*[+\-]=/g) || [];
+    assert.strictEqual(yawWrites.length, 1, `yaw must be written exactly once per frame, got ${yawWrites.length}`);
+    assert.match(mainJs, /heli\.rotation\.y \+= turn \* YAW_SPEED \* dt/, 'yaw comes from the A/D turn input');
   });
 
   test('ArrowUp/Down change altitude, clamped above the ground', () => {

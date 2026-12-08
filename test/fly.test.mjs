@@ -1,8 +1,10 @@
-// Tests for Ticket #19 acceptance criteria (spec: .factory/spec.md).
-// Drives the real app in headless Chromium over CDP: real key events, three
-// screenshots as evidence in .factory/out/, and zero console errors for the
-// whole flight. prefers-reduced-motion is checked by emulating the media
-// feature before load and asserting no tilt is ever applied.
+// Tests for Ticket #29 acceptance criteria (spec: .factory/spec.md): W/S
+// thrust along heading, A/D yaw, ArrowLeft/Right strafe, ArrowUp/Down
+// altitude with MIN_ALT/MAX_ALT clamps. Drives the real app in headless
+// Chromium over CDP: real key events, three screenshots as evidence in
+// .factory/out/, and zero console errors for the whole flight.
+// prefers-reduced-motion is checked by emulating the media feature before
+// load and asserting no tilt is ever applied.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -63,6 +65,7 @@ describe('AC: battle-test in headless Chromium', () => {
 
     // Headless Chromium with software GL; DevTools port parsed from stderr.
     profile = mkdtempSync(path.join(tmpdir(), 'fly-chromium-'));
+    // detached: own process group, so after() can kill chromium's children too.
     chromium = spawn(CHROMIUM, [
       '--headless=new',
       '--no-sandbox',
@@ -75,7 +78,7 @@ describe('AC: battle-test in headless Chromium', () => {
       `--user-data-dir=${profile}`,
       '--remote-debugging-port=0',
       appUrl,
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const wsUrl = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('chromium DevTools endpoint never appeared')), 30000);
       let buf = '';
@@ -122,7 +125,11 @@ describe('AC: battle-test in headless Chromium', () => {
 
   after(() => {
     cdp?.close();
-    chromium?.kill('SIGKILL');
+    // Kill the whole process group: a parent-only SIGKILL leaves chromium's
+    // children writing to the profile, so rmSync below hits ENOTEMPTY.
+    if (chromium) {
+      try { process.kill(-chromium.pid, 'SIGKILL'); } catch { chromium.kill('SIGKILL'); }
+    }
     server?.kill();
     // Chromium may still be deleting profile files after SIGKILL: retry.
     if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -134,10 +141,12 @@ describe('AC: battle-test in headless Chromium', () => {
   });
 
   test('holding W + ArrowUp tilts the body toward travel and climbs', async () => {
+    const start = await pageState();
     await keyDown('KeyW', 'w', 87);
     await keyDown('ArrowUp', 'ArrowUp', 38);
     await sleep(1200);
     const state = await pageState();
+    assert.ok(state.z > start.z + 2, `W must move forward (+z) at rest yaw (z=${state.z})`);
     assert.ok(state.rotX > 0.05, `W must dip the nose (rotation.x=${state.rotX})`);
     assert.ok(state.y > 8, `ArrowUp must climb (y=${state.y})`);
     const mid = await screenshot('02-mid-flight.png');
@@ -148,18 +157,69 @@ describe('AC: battle-test in headless Chromium', () => {
     await keyUp('KeyW', 'w', 87);
     await sleep(3000); // still holding ArrowUp
     const state = await pageState();
-    assert.ok(state.y >= 25, `must climb near MAX_ALT=30 (y=${state.y})`);
+    assert.ok(state.y >= 25 && state.y <= 30, `must climb to a clamped MAX_ALT=30 (y=${state.y})`);
     assert.ok(Math.abs(state.rotX) < 0.02, `body must return level when idle (rotation.x=${state.rotX})`);
     await screenshot('03-high.png');
     await keyUp('ArrowUp', 'ArrowUp', 38);
   });
 
-  test('holding A rolls the body toward travel (screen-left)', async () => {
-    await keyDown('KeyA', 'a', 65);
-    await sleep(1200);
+  test('holding ArrowDown descends to a clamped MIN_ALT=1.5', async () => {
+    await keyDown('ArrowDown', 'ArrowDown', 40);
+    await sleep(4500);
     const state = await pageState();
-    assert.ok(state.rotZ < -0.05, `A must bank left (rotation.z=${state.rotZ})`);
+    assert.ok(state.y >= 1.5 && state.y <= 2, `must settle at MIN_ALT=1.5 (y=${state.y})`);
+    await keyUp('ArrowDown', 'ArrowDown', 40);
+  });
+
+  test('ArrowLeft/Right strafe relative to heading without turning', async () => {
+    // yaw = 0 here: facing +z, so the pilot's right (and screen-right) is -x.
+    const start = await pageState();
+    await keyDown('ArrowRight', 'ArrowRight', 39);
+    await sleep(700);
+    const right = await pageState();
+    assert.ok(right.x < start.x - 2, `ArrowRight must strafe right (x=${right.x})`);
+    assert.ok(Math.abs(right.z - start.z) < 0.05, 'strafe must not move along the heading');
+    assert.ok(Math.abs(right.yaw - start.yaw) < 0.001, 'strafe must not change yaw');
+    await keyUp('ArrowRight', 'ArrowRight', 39);
+    await keyDown('ArrowLeft', 'ArrowLeft', 37);
+    await sleep(700);
+    const left = await pageState();
+    assert.ok(left.x > right.x + 2, `ArrowLeft must mirror the strafe (x=${left.x})`);
+    assert.ok(Math.abs(left.yaw - start.yaw) < 0.001, 'strafe must not change yaw');
+    await keyUp('ArrowLeft', 'ArrowLeft', 37);
+  });
+
+  test('A/D turn: yaw changes and W/S follow the new heading', async () => {
+    const start = await pageState();
+    await keyDown('KeyA', 'a', 65);
+    await sleep(400);
     await keyUp('KeyA', 'a', 65);
+    const turned = await pageState();
+    assert.ok(turned.yaw > start.yaw + 0.2, `A must increase yaw (yaw=${turned.yaw})`);
+
+    const pre = await pageState();
+    await keyDown('KeyW', 'w', 87);
+    await sleep(800);
+    await keyUp('KeyW', 'w', 87);
+    const fwd = await pageState();
+    const fx = Math.sin(turned.yaw), fz = Math.cos(turned.yaw);
+    const dx = fwd.x - pre.x, dz = fwd.z - pre.z;
+    const align = (dx * fx + dz * fz) / Math.hypot(dx, dz);
+    assert.ok(align > 0.9, `W must follow the new heading (alignment=${align})`);
+
+    await keyDown('KeyS', 's', 83);
+    await sleep(500);
+    await keyUp('KeyS', 's', 83);
+    const back = await pageState();
+    const bdx = back.x - fwd.x, bdz = back.z - fwd.z;
+    const backAlign = (bdx * fx + bdz * fz) / Math.hypot(bdx, bdz);
+    assert.ok(backAlign < -0.9, `S must back along the heading (alignment=${backAlign})`);
+
+    await keyDown('KeyD', 'd', 68);
+    await sleep(400);
+    await keyUp('KeyD', 'd', 68);
+    const turnedBack = await pageState();
+    assert.ok(turnedBack.yaw < turned.yaw - 0.2, `D must decrease yaw (yaw=${turnedBack.yaw})`);
   });
 
   test('prefers-reduced-motion: body stays level while moving', async () => {
@@ -237,7 +297,7 @@ describe('AC: battle-test in headless Chromium', () => {
 
   async function pageState() {
     return JSON.parse(await evaluate(
-      'JSON.stringify({ rotX: window.__heli.body.rotation.x, rotZ: window.__heli.body.rotation.z, y: window.__heli.heli.position.y })'
+      'JSON.stringify({ rotX: window.__heli.body.rotation.x, rotZ: window.__heli.body.rotation.z, x: window.__heli.heli.position.x, y: window.__heli.heli.position.y, z: window.__heli.heli.position.z, yaw: window.__heli.heli.rotation.y })'
     ));
   }
 

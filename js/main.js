@@ -13,8 +13,7 @@ const keys = createInput(canvas);
 const MIN_ALT = 1.5, MAX_ALT = 30;
 const SPEED = 14, ALT_SPEED = 8;
 const TILT = 0.35;
-const PAN_SPEED = 1.6;
-let panAngle = 0;
+const YAW_SPEED = 1.8;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function resize() {
@@ -34,9 +33,15 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
+  const turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  heli.rotation.y += turn * YAW_SPEED * dt;
+  const yaw = heli.rotation.y;
+  const thrust = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const strafe = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  // Heading-relative: forward = (sin yaw, 0, cos yaw), right = (-cos yaw, 0, sin yaw).
   const move = new THREE.Vector3(
-    (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0), 0,
-    (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)
+    Math.sin(yaw) * thrust - Math.cos(yaw) * strafe, 0,
+    Math.cos(yaw) * thrust + Math.sin(yaw) * strafe
   );
   if (move.lengthSq() > 0) move.normalize().multiplyScalar(SPEED * dt);
   target.add(move);
@@ -62,12 +67,11 @@ function frame() {
   body.position.y = bob;
   rotor.rotation.y += dt * (reducedMotion ? 4 : 18);
 
-  if (keys.ArrowLeft) panAngle += PAN_SPEED * dt;
-  if (keys.ArrowRight) panAngle -= PAN_SPEED * dt;
+  // Chase camera: 12 behind the heading, +5 above (yaw=0 reproduces (x, y+5, z-12)).
   camDesired.set(
-    heli.position.x + Math.sin(panAngle) * 12,
+    heli.position.x - Math.sin(yaw) * 12,
     heli.position.y + 5,
-    heli.position.z - Math.cos(panAngle) * 12
+    heli.position.z - Math.cos(yaw) * 12
   );
   camera.position.lerp(camDesired, smooth * 0.6);
   camera.position.y = Math.max(0.5, camera.position.y);

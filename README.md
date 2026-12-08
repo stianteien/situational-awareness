@@ -26,9 +26,9 @@ Without Docker, the API runs separately: `python3 api/server.py` → <http://loc
 
 | Key | Action |
 | --- | --- |
-| W / S | Move forward / backward |
-| A / D | Move left / right |
+| W / S | Fly forward / backward along the facing direction |
+| A / D | Turn left / right |
+| Arrow Left / Arrow Right | Strafe left / right relative to heading |
 | Arrow Up / Arrow Down | Raise / lower altitude |
-| Arrow Left / Arrow Right | Pan camera left / right |
 
-Click the scene first if keyboard input is not captured. The camera follows the helicopter and never dips below the ground.
+Click the scene first if keyboard input is not captured. The camera follows from behind the helicopter's heading and never dips below the ground.
