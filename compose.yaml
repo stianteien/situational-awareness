@@ -53,7 +53,19 @@ services:
       - "9001:9001"
     volumes:
       - rustfsdata:/data
+  depth:
+    build: ./depth
+    environment:
+      DEPTH_MODEL: apple/DepthPro2-S
+      # Local-dev only: skips TLS verification for the Hugging Face download (proxy re-signs HTTPS).
+      DEPTH_INSECURE_TLS: "1"
+      HF_HUB_DISABLE_XET: "1"
+    ports:
+      - "8002:8002"
+    volumes:
+      - models:/models
 
 volumes:
   pgdata:
   rustfsdata:
+  models:

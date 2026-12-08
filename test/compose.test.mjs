@@ -7,13 +7,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('Ticket #30: compose serves web, api, postgres, and rustfs', () => {
-  test('AC1: compose.yaml defines 4 services: web, api, postgres, rustfs', () => {
+  test('AC1: compose.yaml defines 5 services: web, api, postgres, rustfs, depth', () => {
     const compose = readFileSync(path.join(ROOT, 'compose.yaml'), 'utf8');
     assert.match(compose, /^services:/m);
     // Count only the services block (top-level `volumes:` children also use
     // two-space indentation).
     const servicesBlock = compose.split(/^volumes:/m)[0];
-    assert.equal((servicesBlock.match(/^  \S+:/gm) || []).length, 4);
+    assert.equal((servicesBlock.match(/^  \S+:/gm) || []).length, 5);
+    assert.match(compose, /^  depth:/m);
+    assert.match(compose, /^    build: \.\/depth$/m);
+    assert.match(compose, /^      - "8002:8002"$/m);
     assert.match(compose, /^  web:/m);
     assert.match(compose, /^    build: \.$/m);
     assert.match(compose, /^      - "8000:80"$/m);

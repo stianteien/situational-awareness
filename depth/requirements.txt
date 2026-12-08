@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+numpy
+pillow
+torch
+huggingface_hub
+safetensors
+depth_pro_2 @ git+https://github.com/apple-aiml-research/ml-depth-pro-2
