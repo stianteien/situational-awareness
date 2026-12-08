@@ -19,7 +19,7 @@ Compose starts four services:
 | web | the static app | <http://localhost:8000/> |
 | api | the image-analysis API | <http://localhost:8001/health> |
 | postgres | upload metadata store (user/db/password: `heli`) | container network, port 5432 |
-| rustfs | S3-compatible object store | S3 API <http://localhost:9000>, console <http://localhost:9001> (`rustfsadmin` / `rustfsadmin`) |
+| rustfs | S3-compatible object store | S3 API <http://localhost:9100>, console <http://localhost:9101> (`rustfsadmin` / `rustfsadmin`) |
 
 `POST /analyze` uploads the raw image bytes to the rustfs bucket `uploads` and inserts one metadata row into the postgres `uploads` table, returning the object key:
 
