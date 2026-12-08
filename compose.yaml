@@ -10,3 +10,17 @@ services:
     command: python3 /api/server.py --port 8001
     ports:
       - "8001:8001"
+  depth:
+    build: ./depth
+    environment:
+      DEPTH_MODEL: apple/DepthPro2-S
+      # Local-dev only: skips TLS verification for the Hugging Face download (proxy re-signs HTTPS).
+      DEPTH_INSECURE_TLS: "1"
+      HF_HUB_DISABLE_XET: "1"
+    ports:
+      - "8002:8002"
+    volumes:
+      - models:/models
+
+volumes:
+  models:

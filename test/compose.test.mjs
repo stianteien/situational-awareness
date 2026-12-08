@@ -7,10 +7,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('Ticket #27: docker compose serves the web app and the API', () => {
-  test('AC1: compose.yaml defines web (8000:80) and api (8001:8001) services', () => {
+  test('AC1: compose.yaml defines web (8000:80), api (8001:8001) and depth (8002:8002) services', () => {
     const compose = readFileSync(path.join(ROOT, 'compose.yaml'), 'utf8');
     assert.match(compose, /^services:/m);
-    assert.equal((compose.match(/^  \S+:/gm) || []).length, 2);
+    assert.match(compose, /^  depth:/m);
+    assert.match(compose, /^    build: \.\/depth$/m);
+    assert.match(compose, /^      - "8002:8002"$/m);
     assert.match(compose, /^  web:/m);
     assert.match(compose, /^    build: \.$/m);
     assert.match(compose, /^      - "8000:80"$/m);
