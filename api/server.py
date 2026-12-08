@@ -176,22 +176,37 @@ class ImageAnalysisHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
+        # Ticket #31: the app at :8000 POSTs captures from a different origin.
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         self.wfile.write(body)
 
+    def do_OPTIONS(self):
+        # CORS preflight for POST /analyze (Content-Type: image/png is not a
+        # CORS-simple content type, so the browser sends a preflight first).
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
     def do_GET(self):
-        if self.path == '/health':
+        path = self.path.split('?')[0]
+        if path == '/health':
             self._json(200, {'status': 'ok'})
-        elif self.path == '/analyze':
+        elif path == '/analyze':
             self._json(405, {'error': 'method not allowed: use POST'})
         else:
             self._json(404, {'error': 'not found'})
 
     def do_POST(self):
-        if self.path == '/health':
+        # The capture endpoint carries the drone position as ?pos=x,y,z.
+        path = self.path.split('?')[0]
+        if path == '/health':
             self._json(405, {'error': 'method not allowed: use GET'})
             return
-        if self.path != '/analyze':
+        if path != '/analyze':
             self._json(404, {'error': 'not found'})
             return
         length = int(self.headers.get('Content-Length') or 0)

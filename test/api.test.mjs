@@ -86,6 +86,43 @@ describe('Ticket #25: image analysis API skeleton', () => {
     assert.ok(res.status >= 400 && res.status < 500, `expected 4xx, got ${res.status}`);
     assert.equal(typeof (await res.json()).error, 'string');
   });
+
+  // Ticket #31: captures POST to /analyze?pos=x,y,z from the app origin :8000.
+  test('Ticket #31: POST /analyze?pos=x,y,z -> 200 (query string ignored)', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/analyze?pos=1.23,6.00,-4.56`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/png' },
+      body: PNG,
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      status: 'accepted',
+      content_type: 'image/png',
+      size_bytes: PNG.length,
+    });
+  });
+
+  test('Ticket #31: OPTIONS preflight on /analyze -> 204 with CORS headers', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/analyze`, { method: 'OPTIONS' });
+    assert.equal(res.status, 204);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    assert.match(res.headers.get('access-control-allow-methods') || '', /POST/);
+    assert.match(res.headers.get('access-control-allow-headers') || '', /Content-Type/i);
+  });
+
+  test('Ticket #31: CORS header on GET /health and POST /analyze responses', async () => {
+    for (const [method, url, init] of [
+      ['GET', '/health', undefined],
+      ['POST', '/analyze', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: PNG }],
+    ]) {
+      const res = await fetch(`http://127.0.0.1:${port}${url}`, init);
+      assert.equal(
+        res.headers.get('access-control-allow-origin'),
+        '*',
+        `${method} ${url} must carry Access-Control-Allow-Origin: *`
+      );
+    }
+  });
 });
 
 // Ticket #30: the real rustfs + postgres backends need `docker compose up`
