@@ -125,7 +125,7 @@ describe('AC: pilot takes images (Ticket #31)', () => {
 
   test('AC1/owner: Space captures, POSTs to /analyze with the drone position, thumbnail says sent', async () => {
     const startPos = await heliPos();
-    assert.equal(startPos, '0.00,6.00,0.00', 'heli must start at (0, 6, 0)');
+    assert.equal(startPos, '0.00,20.00,0.00', 'heli must start at (0, 20, 0)');
     await pressSpace();
     await waitUntil(`document.querySelector('#captures li')?.dataset.state === 'sent'`);
 
@@ -134,7 +134,7 @@ describe('AC: pilot takes images (Ticket #31)', () => {
     assert.ok(url, 'no fetch to /analyze was made');
     assert.match(
       url,
-      new RegExp(`^http://127\\.0\\.0\\.1:${apiPort}/analyze\\?pos=0\\.00,6\\.00,0\\.00$`),
+      new RegExp(`^http://127\\.0\\.0\\.1:${apiPort}/analyze\\?pos=0\\.00,20\\.00,0\\.00$`),
       `POST must carry the drone position as ?pos=x,y,z (got ${url})`
     );
     const pos = await evaluate(`document.querySelector('#captures li').dataset.pos`);
@@ -147,7 +147,7 @@ describe('AC: pilot takes images (Ticket #31)', () => {
     await keyUp('KeyW', 'w', 87);
     await sleep(2000); // let the position lerp settle
     const flewTo = await heliPos();
-    assert.notEqual(flewTo, '0.00,6.00,0.00', 'W must actually move the heli');
+    assert.notEqual(flewTo, '0.00,20.00,0.00', 'W must actually move the heli');
     await pressSpace();
     await waitUntil(
       `document.querySelectorAll('#captures li').length === 2 &&
@@ -160,7 +160,7 @@ describe('AC: pilot takes images (Ticket #31)', () => {
       })))`
     ));
     assert.equal(items[0].pos, flewTo, 'newest capture must be first, with the new position');
-    assert.equal(items[1].pos, '0.00,6.00,0.00');
+    assert.equal(items[1].pos, '0.00,20.00,0.00');
     assert.equal(items[0].state, 'sent');
     assert.equal(items[1].state, 'sent');
   });
